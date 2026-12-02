@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Download, ShieldCheck } from "lucide-react";
 import { api } from "../api.js";
 import { saveBlob } from "../android.js";
-import { Sigil } from "../ui.jsx";
+import { CodeInput, Sigil } from "../ui.jsx";
 
 function strength(pw) {
   const issues = [];
@@ -109,8 +109,7 @@ export default function Setup({ onDone }) {
             </div>
             <label className="field">
               Código de 6 cifras
-              <input className="input code-input" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
-                value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} required />
+              <CodeInput value={code} onChange={setCode} required />
             </label>
             {err && <p className="error-text">{err}</p>}
             <button className="btn btn-primary btn-lg" disabled={busy || code.length !== 6}>Activar 2FA</button>

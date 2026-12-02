@@ -4,7 +4,7 @@ import { api } from "../api.js";
 import { appInfo, changeServer, enrollFingerprint, forgetFingerprint, inApp, saveBlob } from "../android.js";
 import { useApp } from "../App.jsx";
 import { fmtDateTime, fmtNum } from "../lib.js";
-import { Modal, useToast } from "../ui.jsx";
+import { CodeInput, Modal, useToast } from "../ui.jsx";
 
 const EVENT = { device: "Huella", device_login: "Entrada con huella", login: "Inicio de sesión", setup: "Instalación", password: "Cambio de contraseña", recovery: "Códigos de recuperación", export: "Exportación", wipe: "Borrado total" };
 
@@ -192,7 +192,7 @@ function Devices() {
         <Modal title="Activar huella" onClose={() => setEnrolling(false)}>
           <div className="stack">
             <p className="muted small" style={{ margin: 0 }}>Confirma con tu código 2FA. A partir de ahora, en este móvil podrás entrar solo con la huella.</p>
-            <label className="field">Código 2FA<input className="input code-input" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} autoFocus /></label>
+            <label className="field">Código 2FA<CodeInput value={code} onChange={setCode} autoFocus /></label>
             <button className="btn btn-primary" disabled={busy || code.length !== 6} onClick={enroll}>{busy ? "Activando…" : "Activar huella"}</button>
           </div>
         </Modal>
@@ -291,7 +291,7 @@ function PasswordModal({ onClose }) {
       <div className="stack">
         <label className="field">Contraseña actual<input type="password" className="input" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} autoComplete="current-password" /></label>
         <label className="field">Contraseña nueva<input type="password" className="input" value={f.new} onChange={(e) => setF({ ...f, new: e.target.value })} autoComplete="new-password" /></label>
-        <label className="field">Código 2FA<input className="input code-input" inputMode="numeric" maxLength={6} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, "") })} /></label>
+        <label className="field">Código 2FA<CodeInput value={f.code} onChange={(c) => setF({ ...f, code: c })} /></label>
         <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={save} disabled={f.code.length !== 6}>Cambiar contraseña</button></div>
       </div>
     </Modal>
@@ -320,7 +320,7 @@ function CodesModal({ onClose }) {
       ) : (
         <div className="stack">
           <p className="muted small">Se generarán 10 códigos nuevos y los antiguos dejarán de funcionar.</p>
-          <label className="field">Código 2FA<input className="input code-input" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></label>
+          <label className="field">Código 2FA<CodeInput value={code} onChange={setCode} /></label>
           <button className="btn btn-primary" onClick={gen} disabled={code.length !== 6}>Generar códigos nuevos</button>
         </div>
       )}
@@ -371,7 +371,7 @@ function Data() {
         <Modal title="Exportar tus datos" onClose={() => setMode(null)}>
           <div className="stack">
             <p className="muted small">Descargarás todos tus relatos, perfiles y simulaciones sin cifrar. Confirma con tu código 2FA.</p>
-            <label className="field">Código 2FA<input className="input code-input" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></label>
+            <label className="field">Código 2FA<CodeInput value={code} onChange={setCode} /></label>
             <button className="btn btn-primary" onClick={doExport} disabled={code.length !== 6}>Descargar exportación</button>
           </div>
         </Modal>
@@ -381,7 +381,7 @@ function Data() {
           <div className="stack">
             <p className="muted small">Se borrarán para siempre todas las entradas, audios, perfiles, simulaciones y misiones. Tu cuenta y tu 2FA se mantienen. No hay forma de recuperarlo.</p>
             <label className="field">Escribe BORRAR TODO<input className="input" value={confirm} onChange={(e) => setConfirm(e.target.value)} /></label>
-            <label className="field">Código 2FA<input className="input code-input" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></label>
+            <label className="field">Código 2FA<CodeInput value={code} onChange={setCode} /></label>
             <button className="btn btn-danger" onClick={doWipe} disabled={confirm !== "BORRAR TODO" || code.length !== 6}><Trash2 size={15} /> Borrar todo para siempre</button>
           </div>
         </Modal>

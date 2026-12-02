@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Fingerprint } from "lucide-react";
 import { api } from "../api.js";
 import { appInfo, fingerprintLogin } from "../android.js";
-import { Sigil, useToast } from "../ui.jsx";
+import { CodeInput, Sigil, useToast } from "../ui.jsx";
 
 export default function Login({ onDone, expired }) {
   const [pw, setPw] = useState("");
@@ -90,8 +90,7 @@ export default function Login({ onDone, expired }) {
           {useRecovery ? (
             <input className="input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="XXXXX-XXXXX" autoComplete="off" required />
           ) : (
-            <input className="input code-input" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
-              value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} required />
+            <CodeInput value={code} onChange={setCode} onRecovery={(rc) => { setUseRecovery(true); setCode(rc); }} required />
           )}
         </label>
         {err && <p className="error-text" role="alert">{err}</p>}

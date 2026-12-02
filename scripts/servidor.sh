@@ -1,0 +1,213 @@
+#!/usr/bin/env bash
+# Utilidades para el servidor casero de Horaculo (Ubuntu + Docker + Tailscale).
+# Se ejecuta DENTRO del servidor, en la carpeta del proyecto:
+#
+#   bash scripts/servidor.sh publicar          Da a Horaculo su propia dirección HTTPS en internet (Tailscale Funnel)
+#   bash scripts/servidor.sh publico           Abre Horaculo a internet (tras publicar)
+#   bash scripts/servidor.sh privado           Lo deja solo para tus dispositivos con Tailscale
+#   bash scripts/servidor.sh direccion         Muestra la dirección de Horaculo
+#   bash scripts/servidor.sh actualizar        Descarga cambios de GitHub y reconstruye si los hay
+#   bash scripts/servidor.sh actualizaciones   Programa `actualizar` cada 10 minutos (cron); "off" para quitarlo
+#   bash scripts/servidor.sh estado            Resumen corto, para pegarlo en el chat
+#
+# Horaculo usa su PROPIO nodo de Tailscale (contenedor "horaculo-tailscale", nombre horaculo.<red>.ts.net)
+# con su propio puerto 443. No toca la configuración de Tailscale del servidor ni los puertos de Funnel
+# de EConsultor (443), su panel (8443) o BareGlass (10000).
+set -euo pipefail
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$DIR"
+LOG="${HOME}/horaculo-actualizar.log"
+FALLIDA="${HOME}/.horaculo-actualizacion-fallida"   # versión que no arrancó: no se reintenta en bucle
+TS_SOCK="--socket=/tmp/tailscaled.sock"
+
+# ───────── ayudas de presentación ─────────
+titulo() { printf '\n%s\n%s\n' "$1" "$(printf '─%.0s' $(seq 1 ${#1}))"; }
+ok() { echo "[OK] $*"; }
+aviso() { echo "[AVISO] $*"; }
+alerta() { echo "[ALERTA] $*"; }
+
+# `docker compose` con el nodo de Tailscale incluido si ya se publicó (existe .env.tailscale).
+compose() {
+  if [ -f "${DIR}/.env.tailscale" ]; then docker compose --profile tailscale "$@"; else docker compose "$@"; fi
+}
+
+# Cambia (o añade) una variable en .env
+set_env() {
+  local k="$1" v="$2"
+  touch .env
+  if grep -q "^${k}=" .env; then sed -i "s|^${k}=.*|${k}=${v}|" .env; else echo "${k}=${v}" >> .env; fi
+}
+
+ts() { docker exec horaculo-tailscale tailscale "$TS_SOCK" "$@"; }
+
+fqdn() {
+  ts status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true
+}
+
+# Espera a que el contenedor de la app diga que está sano (healthcheck del Dockerfile)
+esperar_sana() {
+  local i s
+  for i in $(seq 1 40); do
+    s="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' horaculo 2>/dev/null || echo ausente)"
+    case "$s" in
+      healthy) return 0 ;;
+      unhealthy|exited|dead|ausente) [ "$i" -gt 3 ] && return 1 ;;
+    esac
+    sleep 5
+  done
+  return 1
+}
+
+# ───────── actualizar ─────────
+actualizar() {
+  # Evita que dos ejecuciones se pisen (por ejemplo, una a mano y otra de cron).
+  exec 9>/tmp/horaculo-actualizar.lock
+  flock -n 9 || exit 0
+  # El registro no crece sin límite
+  if [ -f "$LOG" ] && [ "$(stat -c%s "$LOG")" -gt 1048576 ]; then tail -n 2000 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"; fi
+
+  git fetch -q origin
+  local rama actual remoto
+  rama="$(git rev-parse --abbrev-ref HEAD)"
+  actual="$(git rev-parse HEAD)"
+  remoto="$(git rev-parse "origin/${rama}")"
+  [ "$actual" = "$remoto" ] && return 0
+  if [ -f "$FALLIDA" ] && [ "$(cat "$FALLIDA")" = "$remoto" ]; then return 0; fi
+
+  echo "$(date -Is) Hay cambios en origin/${rama}: $(git log -1 --format='%h %s' "$remoto")"
+  git pull -q --ff-only origin "$rama"
+  if compose up -d --build && esperar_sana; then
+    rm -f "$FALLIDA"
+    docker image prune -f >/dev/null
+    echo "$(date -Is) Listo: $(git log -1 --format='%h %s')"
+  else
+    # La versión nueva no arranca: se vuelve a la anterior y no se reintenta hasta que haya otra
+    echo "$(date -Is) [ALERTA] La versión ${remoto:0:7} no arranca bien. Vuelvo a ${actual:0:7}."
+    echo "$remoto" > "$FALLIDA"
+    git reset -q --hard "$actual"
+    compose up -d --build || true
+    esperar_sana && echo "$(date -Is) Versión anterior funcionando." || echo "$(date -Is) [ALERTA] Tampoco arranca la anterior: mira 'docker compose logs horaculo'"
+  fi
+}
+
+actualizaciones() {
+  if [ "${1:-}" = "off" ]; then
+    ( crontab -l 2>/dev/null | grep -v 'horaculo.*servidor.sh actualizar' || true ) | crontab -
+    echo "Actualizaciones automáticas desactivadas."
+    return
+  fi
+  local tarea="*/10 * * * * ${DIR}/scripts/servidor.sh actualizar >> ${LOG} 2>&1"
+  ( crontab -l 2>/dev/null | grep -v "${DIR}/scripts/servidor.sh actualizar" || true; echo "$tarea" ) | crontab -
+  echo "Programado: cada 10 minutos se comprobará GitHub. Registro en ${LOG}"
+  echo "Si una versión nueva no arranca, vuelve sola a la anterior y te deja un [ALERTA] en el registro."
+}
+
+# ───────── dirección propia con Tailscale ─────────
+publicar() {
+  [ -f .env ] || { alerta "Primero ejecuta ./scripts/install.sh"; exit 1; }
+  titulo "Dirección propia para Horaculo"
+
+  # Aviso si quedó el Funnel que se probó en el 8443 del servidor (es el puerto del panel de EConsultor)
+  if command -v tailscale >/dev/null && tailscale serve status --json 2>/dev/null | grep -q '127.0.0.1:8740'; then
+    alerta "El Tailscale del servidor tiene Horaculo en uno de sus puertos (seguramente el 8443 del panel de EConsultor)."
+    echo "  Quítalo con:  sudo tailscale funnel --https=8443 off"
+    echo "  Y si usas el panel de EConsultor, vuelve a ponerlo con:  sudo tailscale serve --bg --https=8443 http://127.0.0.1:8788"
+    echo
+  fi
+
+  # ¿El nodo ya está dado de alta? (contenedor respondiendo o sesión guardada en data/tailscale)
+  local registrado=0
+  if [ -n "$(fqdn)" ] || sudo test -s data/tailscale/tailscaled.state 2>/dev/null; then registrado=1; fi
+  if [ "$registrado" = 0 ] && ! grep -q '^TS_AUTHKEY=tskey-' .env.tailscale 2>/dev/null; then
+    cat <<'TXT'
+Horaculo tendrá su propio "equipo" en tu red de Tailscale, con su propio nombre y su propio
+puerto 443. Necesito una clave de un solo uso:
+
+  1. Abre https://login.tailscale.com/admin/settings/keys
+  2. "Generate auth key…": deja "Reusable" y "Ephemeral" DESACTIVADOS y pulsa Generate.
+  3. Copia la clave (empieza por tskey-auth-).
+TXT
+    local key=""
+    read -r -s -p "Pega la clave aquí: " key; echo
+    case "$key" in tskey-*) ;; *) alerta "Eso no parece una clave de Tailscale."; exit 1 ;; esac
+    ( umask 077; printf 'TS_AUTHKEY=%s\n' "$key" > .env.tailscale )
+  fi
+  touch .env.tailscale && chmod 600 .env.tailscale
+
+  set_env HORACULO_TS_MODO "${1:-publico}"
+  compose up -d --build
+  echo "Esperando a que el nodo se conecte…"
+  local d="" i
+  for i in $(seq 1 30); do d="$(fqdn)"; [ -n "$d" ] && break; sleep 3; done
+  if [ -z "$d" ]; then
+    alerta "El nodo no se ha conectado. Mira: docker logs horaculo-tailscale"
+    exit 1
+  fi
+  # La web compara el Origin: así acepta la dirección nueva aunque el proxy cambie la cabecera Host
+  set_env HORACULO_ALLOWED_ORIGINS "https://${d}"
+  compose up -d horaculo
+  # La clave ya no hace falta (la sesión queda guardada en data/tailscale)
+  ( umask 077; echo "TS_AUTHKEY=" > .env.tailscale )
+  esperar_sana || aviso "La app tarda en arrancar; comprueba con: bash scripts/servidor.sh estado"
+
+  ok "Horaculo está en:  https://${d}"
+  if [ "${1:-publico}" = "publico" ]; then
+    echo "   Abierto a internet: sirve en cualquier navegador y en la app Android, sin instalar nada en el móvil."
+  else
+    echo "   Solo para tus dispositivos con Tailscale."
+  fi
+  cat <<TXT
+
+IMPORTANTE, una vez: en https://login.tailscale.com/admin/machines busca "${d%%.*}",
+menú "…" → "Disable key expiry". Si no, Tailscale lo desconecta a los 180 días.
+TXT
+}
+
+modo() {
+  [ -f .env.tailscale ] || { alerta "Primero: bash scripts/servidor.sh publicar"; exit 1; }
+  set_env HORACULO_TS_MODO "$1"
+  compose up -d --force-recreate tailscale
+  sleep 5
+  if [ "$1" = "publico" ]; then ok "Horaculo abierto a internet: https://$(fqdn)"; else ok "Horaculo solo dentro de tu red de Tailscale: https://$(fqdn)"; fi
+}
+
+direccion() {
+  local d; d="$(fqdn)"
+  if [ -n "$d" ]; then echo "https://${d}"; else aviso "Aún no tiene dirección propia: bash scripts/servidor.sh publicar"; fi
+}
+
+estado() {
+  titulo "Horaculo"
+  git fetch -q origin 2>/dev/null || true
+  local rama; rama="$(git rev-parse --abbrev-ref HEAD)"
+  echo "Versión: $(git log -1 --format='%h %s (%cr)')"
+  if [ "$(git rev-parse HEAD)" != "$(git rev-parse "origin/${rama}" 2>/dev/null)" ]; then aviso "Hay una versión más nueva en GitHub."; fi
+  if crontab -l 2>/dev/null | grep -q "${DIR}/scripts/servidor.sh actualizar"; then ok "Actualizaciones automáticas: activadas (cada 10 min)."
+  else aviso "Actualizaciones automáticas: desactivadas (bash scripts/servidor.sh actualizaciones)."; fi
+  [ -f "$FALLIDA" ] && alerta "La versión $(cut -c1-7 "$FALLIDA") no arrancó y se descartó. Mira ${LOG}"
+  local s; s="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' horaculo 2>/dev/null || echo 'no existe')"
+  if [ "$s" = healthy ]; then ok "App: funcionando."; else alerta "App: ${s}. Mira: docker compose logs --tail 30 horaculo"; fi
+  if [ -f .env.tailscale ]; then
+    local d; d="$(fqdn)"
+    if [ -n "$d" ]; then
+      ok "Dirección: https://${d} ($(grep -q '^HORACULO_TS_MODO=privado' .env && echo 'solo Tailscale' || echo 'abierta a internet'))"
+    else alerta "El nodo de Tailscale no responde. Mira: docker logs --tail 30 horaculo-tailscale"; fi
+  else
+    aviso "Sin dirección propia todavía (bash scripts/servidor.sh publicar)."
+  fi
+  [ -f "$LOG" ] && echo "Última actualización: $(grep -E 'Listo|ALERTA' "$LOG" | tail -1)"
+  echo
+  compose ps --format 'table {{.Service}}\t{{.State}}\t{{.Status}}' 2>/dev/null || true
+}
+
+case "${1:-}" in
+  actualizar) actualizar ;;
+  actualizaciones) actualizaciones "${2:-}" ;;
+  publicar) publicar publico ;;
+  publico) modo publico ;;
+  privado) modo privado ;;
+  direccion) direccion ;;
+  estado) estado ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

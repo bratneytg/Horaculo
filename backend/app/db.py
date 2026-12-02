@@ -83,11 +83,30 @@ def init_engine(db_path: str) -> Engine:
 
     SessionLocal.configure(bind=_engine)
     Base.metadata.create_all(_engine)
+    _add_missing_columns(_engine)
     try:
         os.chmod(db_path, 0o600)
     except OSError:
         pass
     return _engine
+
+
+def _add_missing_columns(eng: Engine) -> None:
+    """Migración aditiva: create_all crea tablas nuevas pero no columnas nuevas en tablas que
+    ya existen. Con la actualización automática, cada versión puede añadir columnas; aquí se
+    añaden (como opcionales) sin tocar los datos. Nunca se borra ni se cambia nada."""
+    import logging
+
+    log = logging.getLogger("horaculo.db")
+    with eng.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            existing = {row[1] for row in conn.exec_driver_sql(f'PRAGMA table_info("{table.name}")')}
+            for col in table.columns:
+                if col.name in existing:
+                    continue
+                ddl_type = col.type.compile(dialect=eng.dialect)
+                conn.exec_driver_sql(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl_type}')
+                log.warning("Migración: añadida la columna %s.%s", table.name, col.name)
 
 
 def engine() -> Engine:

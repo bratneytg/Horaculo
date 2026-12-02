@@ -1,7 +1,8 @@
 # Horaculo en tu servidor Ubuntu.
-#   1) ./scripts/install.sh       (genera secretos y .env)
-#   2) docker compose up -d --build
-# Solo escucha en 127.0.0.1: ponle delante HTTPS (Tailscale, Caddy o tu nginx). Ver README.
+#   1) ./scripts/install.sh                     (genera secretos y .env)
+#   2) bash scripts/servidor.sh publicar        (dirección propia con HTTPS vía Tailscale)
+#   3) bash scripts/servidor.sh actualizaciones (se actualiza solo cada 10 minutos)
+# La app solo escucha en 127.0.0.1; desde fuera se entra por el contenedor de Tailscale.
 
 services:
   horaculo:
@@ -39,7 +40,32 @@ services:
         limits:
           memory: 3g
 
-  # HTTPS con Caddy (opcional): docker compose --profile caddy up -d
+  # Nodo propio de Tailscale para Horaculo (perfil "tailscale", lo activa scripts/servidor.sh publicar).
+  # Tiene su propio nombre (horaculo.<tu-red>.ts.net) y su propio puerto 443, así que no comparte
+  # ni toca los puertos de Funnel del servidor (443/8443/10000 de EConsultor, su panel y BareGlass).
+  tailscale:
+    image: tailscale/tailscale:stable
+    profiles: ["tailscale"]
+    container_name: horaculo-tailscale
+    hostname: ${HORACULO_TS_HOSTNAME:-horaculo}
+    restart: unless-stopped
+    env_file: .env.tailscale          # TS_AUTHKEY (solo se usa la primera vez)
+    environment:
+      TS_HOSTNAME: ${HORACULO_TS_HOSTNAME:-horaculo}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_AUTH_ONCE: "true"
+      TS_SOCKET: /tmp/tailscaled.sock
+    volumes:
+      - ./data/tailscale:/var/lib/tailscale
+      - ./deploy/ts-serve-${HORACULO_TS_MODO:-publico}.json:/config/serve.json:ro
+    depends_on:
+      - horaculo
+    security_opt:
+      - no-new-privileges:true
+
+  # HTTPS con Caddy (opcional, alternativa a Tailscale): docker compose --profile caddy up -d
   caddy:
     image: caddy:2-alpine
     profiles: ["caddy"]

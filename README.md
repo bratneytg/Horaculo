@@ -69,20 +69,25 @@ docker compose up -d --build
 Horaculo queda escuchando en `127.0.0.1:8740` (cámbialo con `HORACULO_PORT` en `.env` si choca con EConsultor
 o Bicho). Ahora ponle HTTPS delante: **el navegador solo deja usar el micrófono con HTTPS**.
 
-### Opción A (recomendada): Tailscale Funnel, accesible desde internet
-
-Tailscale va **solo en el servidor**; el móvil y el PC entran desde cualquier navegador sin instalar nada,
-sin dominio propio y sin abrir puertos en el router:
+### Opción A (recomendada): dirección propia con Tailscale Funnel
 
 ```bash
-curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale up                                   # inicia sesión con el enlace que te da
-sudo tailscale funnel --bg --https=8443 8740
+bash scripts/servidor.sh publicar
 ```
 
-La primera vez `funnel` te da un enlace para activar HTTPS y Funnel en tu cuenta: ábrelo, acepta y repite el
-comando. Al final verás tu dirección, del tipo `https://tu-servidor.tailXXXX.ts.net:8443`. Funnel solo admite
-los puertos 443, 8443 y 10000; se usa el 8443 para no chocar con otras apps.
+Horaculo tiene su **propio nodo de Tailscale** (un contenedor llamado `horaculo-tailscale`) con su propia
+dirección, `https://horaculo.<tu-red>.ts.net`, y Funnel en su propio puerto 443. Así:
+
+- No necesitas nada en el móvil ni en el PC: se abre desde cualquier navegador y desde la app Android.
+- **No toca el Tailscale del servidor**: EConsultor (443), su panel (8443) y BareGlass (10000) siguen
+  igual, y comandos como `servidor.sh direccion` de EConsultor (que hace `tailscale serve reset`) no le afectan.
+- Horaculo vive en un origen distinto al de EConsultor, así que el navegador aísla sus cookies y sesiones.
+
+El script te pide una clave de un solo uso de Tailscale (te dice dónde generarla), arranca el nodo, ajusta la
+app a la dirección nueva y te la muestra. Haz una vez lo que te indica al final: desactivar la caducidad de la
+clave de ese equipo en el panel de Tailscale.
+
+`bash scripts/servidor.sh privado` lo deja solo para tus dispositivos con Tailscale; `publico` lo vuelve a abrir.
 
 El cifrado llega hasta tu servidor: los relés de Tailscale reenvían el tráfico pero no pueden leerlo.
 
@@ -90,9 +95,6 @@ El cifrado llega hasta tu servidor: los relés de Tailscale reenvían el tráfic
 porque los certificados son públicos). Lo que les frena: contraseña larga con argon2id, 2FA obligatorio,
 límite de intentos por IP y global, y el login con huella tiene su propio contador para que los bots no te
 puedan bloquear la app. Si alguien acierta tu contraseña pero falla el 2FA, Horaculo te avisa en el Panel.
-
-Si prefieres que solo se pueda entrar desde tus dispositivos con Tailscale instalado, usa
-`tailscale serve` en lugar de `tailscale funnel` (mismos argumentos).
 
 ### Opción B: Caddy (incluido)
 
@@ -149,8 +151,21 @@ las APK van firmadas con una clave temporal y para actualizar hay que desinstala
 
 ## Mantenimiento
 
+**Actualizaciones automáticas** (como en EConsultor):
+
 ```bash
-git pull && docker compose up -d --build     # actualizar
+bash scripts/servidor.sh actualizaciones      # cada 10 min mira GitHub y reconstruye si hay cambios
+bash scripts/servidor.sh estado               # versión, salud, dirección y última actualización
+```
+
+Cada 10 minutos compara tu copia con GitHub. Si hay cambios, los descarga, reconstruye y espera a que la app
+diga que está sana. **Si la versión nueva no arranca, vuelve sola a la anterior** y no la reintenta hasta que
+haya otra más nueva (verás un `[ALERTA]` en `~/horaculo-actualizar.log` y en `estado`). Los cambios de la
+base de datos entre versiones se aplican solos al arrancar, sin tocar tus datos.
+`bash scripts/servidor.sh actualizaciones off` las desactiva.
+
+```bash
+bash scripts/servidor.sh actualizar          # actualizar ahora a mano
 docker compose logs -f horaculo               # ver logs
 ./scripts/backup.sh                           # copia (data cifrada, sin la clave)
 ```

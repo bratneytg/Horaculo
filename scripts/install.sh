@@ -58,10 +58,11 @@ sudo chmod 700 data secrets
 cat <<MSG
 
 Listo. Siguientes pasos:
-  1) docker compose up -d --build
-  2) Publícalo con HTTPS (Tailscale solo en el servidor; el móvil no necesita nada):
-       curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up
-       sudo tailscale funnel --bg --https=8443 ${HORACULO_PORT:-8740}
+  1) docker compose up -d --build   (o directamente el paso 2, que también arranca la app)
+  2) Dale su dirección HTTPS (nodo propio de Tailscale; no toca EConsultor):
+       bash scripts/servidor.sh publicar
+     y que se actualice solo cada 10 minutos:
+       bash scripts/servidor.sh actualizaciones
   3) Abre la URL que te dé Tailscale y completa la instalación con este token:
        $(sudo cat secrets/setup_token)
   4) Programa copias:  crontab -e  y añade

@@ -197,3 +197,25 @@ def test_transcription_pipeline(authed, monkeypatch, tmp_path):
     assert r.status_code == 200
     e = authed.get(f"/api/entries/{r.json()['entry']['id']}").json()
     assert e["audio"]["id"] == clip_id
+
+
+def test_additive_migration_adds_new_columns(tmp_path):
+    """Una BD de una versión anterior (sin una columna nueva) se actualiza sola al arrancar."""
+    import sqlite3
+
+    from app.crypto import generate_master_key, init_vault
+    from app.db import init_engine
+
+    init_vault(generate_master_key())
+    db = tmp_path / "vieja.db"
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE questions (id INTEGER PRIMARY KEY, source VARCHAR(8), category VARCHAR(24), depth VARCHAR(12), "
+                "status VARCHAR(12), bank_key VARCHAR(16), text TEXT, rationale TEXT, entry_id INTEGER, created_at DATETIME)")
+    con.execute("INSERT INTO questions (id, source, category, depth, status, text) VALUES (1, 'bank', 'otros', 'ligera', 'open', 'x')")
+    con.commit()
+    con.close()
+    init_engine(str(db))
+    con = sqlite3.connect(db)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(questions)")}
+    assert "from_entry_id" in cols
+    assert con.execute("SELECT count(*) FROM questions").fetchone()[0] == 1  # los datos siguen ahí

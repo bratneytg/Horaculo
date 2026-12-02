@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="night">#15122B</color>
+    <color name="vault">#1E1A3A</color>
+    <color name="line">#383263</color>
+    <color name="parchment">#EFE8D8</color>
+    <color name="mist">#AAA4CD</color>
+    <color name="brass">#E2BD74</color>
+    <color name="ink_on_brass">#231A07</color>
+    <color name="error">#FFB3AD</color>
+</resources>

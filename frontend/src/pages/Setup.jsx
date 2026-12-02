@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Download, ShieldCheck } from "lucide-react";
 import { api } from "../api.js";
+import { saveBlob } from "../android.js";
 import { Sigil } from "../ui.jsx";
 
 function strength(pw) {
@@ -59,11 +60,7 @@ export default function Setup({ onDone }) {
       ["Códigos de recuperación de Horaculo (cada uno sirve una vez en lugar del código 2FA)\n\n" + codes.join("\n") + "\n"],
       { type: "text/plain" },
     );
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "horaculo-codigos-recuperacion.txt";
-    a.click();
-    URL.revokeObjectURL(a.href);
+    saveBlob(blob, "horaculo-codigos-recuperacion.txt").catch((e) => setErr(e.message));
   };
 
   return (

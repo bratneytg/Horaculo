@@ -29,7 +29,9 @@ async function request(method, url, body, { raw = false, form = false } = {}) {
     throw new ApiError(0, "No hay conexión con el servidor.");
   }
   if (res.status === 401 && !url.startsWith("/api/auth/")) {
+    // la app vuelve sola a la pantalla de entrada; no hay nada más que mostrar
     onUnauthorized();
+    return new Promise(() => {});
   }
   if (!res.ok) {
     let msg = `Error ${res.status}`;

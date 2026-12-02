@@ -2,7 +2,7 @@
 
     python -m app.cli genkey          -> genera una clave maestra nueva
     python -m app.cli gentoken        -> genera un token de instalación
-    python -m app.cli reset-account   -> borra la cuenta (NO los datos) para repetir el setup (contraseña y 2FA)
+    python -m app.cli reset-account   -> borra la cuenta y los móviles vinculados (NO los datos) para repetir el setup
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def main() -> None:
         from .config import get_settings
         from .crypto import init_vault
         from .db import db_session, init_engine
-        from .models import AuthSession, User
+        from .models import AuthSession, Device, User
 
         s = get_settings()
         key = s.resolved_master_key()
@@ -34,6 +34,7 @@ def main() -> None:
         init_engine(str(s.db_path))
         with db_session() as db:
             db.execute(delete(AuthSession))
+            db.execute(delete(Device))
             db.execute(delete(User))
             db.commit()
         print("Cuenta borrada (tus datos siguen intactos). Vuelve a abrir la web y repite el setup con el token.")

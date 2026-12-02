@@ -19,7 +19,7 @@ from .config import get_settings
 from .crypto import CryptoError, generate_master_key, init_vault
 from .db import db_session, init_engine
 from .models import Meta
-from .routers import audio, auth, entries, missions, profile, questions, scenarios, system
+from .routers import audio, auth, devices, entries, missions, profile, questions, scenarios, system
 
 log = logging.getLogger("horaculo")
 
@@ -130,7 +130,7 @@ def create_app() -> FastAPI:
             msgs.append(f"{loc}: {err.get('msg')}" if loc else err.get("msg"))
         return JSONResponse({"detail": "; ".join(msgs)[:500]}, status_code=422)
 
-    for r in (auth, entries, audio, questions, profile, scenarios, missions, system):
+    for r in (auth, devices, entries, audio, questions, profile, scenarios, missions, system):
         app.include_router(r.router)
 
     @app.get("/api/health")

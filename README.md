@@ -105,6 +105,34 @@ Si EConsultor y Bicho ya van detrás de nginx, usa `deploy/nginx-horaculo.conf` 
 
 Para probar la interfaz sin gastar API: `HORACULO_AI_MOCK=true` en `.env` (verás "Modo demo").
 
+## App Android con huella
+
+La app abre tu Horaculo y te deja entrar con la huella en lugar de contraseña + 2FA.
+
+**Instalar**: en el móvil abre <https://github.com/bratneytg/Horaculo/releases>, descarga la última
+`horaculo-*.apk` e instálala (Android te pedirá permitir instalar apps de esa fuente). Requisitos: Android 10
+o superior, una huella registrada en el móvil y la app de Tailscale conectada si usas Tailscale.
+
+**Primer uso**:
+1. Escribe la dirección HTTPS de tu servidor (la misma que en el navegador).
+2. Entra una vez con contraseña y código 2FA.
+3. Ve a **Ajustes → Entrar con huella → Activar huella en este móvil** y confirma con un código 2FA.
+
+A partir de ahí la app pide la huella al abrirse y al volver después de más de 1 minuto fuera, y la huella
+sustituye a la contraseña cuando la sesión caduca.
+
+**Cómo protege**: al activar la huella, el móvil genera una clave en su chip seguro (Android Keystore) que no
+se puede copiar y que solo firma después de verificar una huella. El servidor guarda la parte pública y, para
+dejarte entrar, te manda un reto de un solo uso que el móvil firma. Es decir: hace falta tener *ese* móvil y
+*tu* huella. Si alguien añade una huella nueva al teléfono, la clave se invalida sola. La app no deja hacer
+capturas de pantalla, no tiene copias de seguridad en la nube, solo acepta HTTPS con certificados válidos y
+no carga ninguna web que no sea la de tu servidor. Si pierdes el móvil, quítalo en Ajustes.
+
+**Actualizaciones**: cada cambio en `android/` compila una APK nueva en GitHub Actions y la publica en
+Releases. Para que se instale encima de la anterior sin desinstalar, la APK tiene que ir siempre firmada con
+la misma clave: créala una vez con `./scripts/android-signing.sh` (necesita `gh auth login`). Hasta entonces
+las APK van firmadas con una clave temporal y para actualizar hay que desinstalar antes.
+
 ## Mantenimiento
 
 ```bash

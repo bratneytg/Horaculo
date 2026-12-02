@@ -199,3 +199,21 @@ class AIUsage(Base):
     cache_read_tokens: Mapped[int] = mapped_column(Integer, default=0)
     cache_write_tokens: Mapped[int] = mapped_column(Integer, default=0)
     mock: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Device(Base):
+    """Móvil vinculado: guarda la clave pública cuya privada vive en el chip seguro del teléfono
+    y solo se puede usar tras verificar la huella."""
+    __tablename__ = "devices"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(EncryptedText("devices.name"))
+    public_key: Mapped[str] = mapped_column(Text)  # SubjectPublicKeyInfo DER en base64 (no es secreta)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_used: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DeviceChallenge(Base):
+    __tablename__ = "device_challenges"
+    nonce_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

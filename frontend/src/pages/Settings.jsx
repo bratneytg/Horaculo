@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Download, KeyRound, ShieldAlert, Trash2 } from "lucide-react";
+import { Download, Fingerprint, KeyRound, Server, ShieldAlert, Smartphone, Trash2 } from "lucide-react";
 import { api } from "../api.js";
+import { appInfo, changeServer, enrollFingerprint, forgetFingerprint, inApp, saveBlob } from "../android.js";
 import { useApp } from "../App.jsx";
 import { fmtDateTime, fmtNum } from "../lib.js";
 import { Modal, useToast } from "../ui.jsx";
 
-const EVENT = { login: "Inicio de sesión", setup: "Instalación", password: "Cambio de contraseña", recovery: "Códigos de recuperación", export: "Exportación", wipe: "Borrado total" };
+const EVENT = { device: "Huella", login: "Inicio de sesión", setup: "Instalación", password: "Cambio de contraseña", recovery: "Códigos de recuperación", export: "Exportación", wipe: "Borrado total" };
 
 export default function Settings({ onLogout }) {
   const { ai, about, reloadAbout } = useApp();
@@ -14,6 +15,7 @@ export default function Settings({ onLogout }) {
       <header className="page-head"><div><h1>Ajustes</h1><p>Tus datos básicos, la IA, la seguridad y el control total sobre tu información.</p></div></header>
       <About about={about} reload={reloadAbout} />
       <AiStatus ai={ai} />
+      <Devices />
       <Security onLogout={onLogout} />
       <Data />
     </div>
@@ -69,6 +71,99 @@ function AiStatus({ ai }) {
         Lo que no marcas como privado se envía a la API de Anthropic para analizarlo. El audio nunca sale de tu servidor:
         solo viaja el texto transcrito. Los modelos se cambian en el fichero .env del servidor.
       </p>
+    </section>
+  );
+}
+
+function Devices() {
+  const [list, setList] = useState([]);
+  const [info, setInfo] = useState(appInfo());
+  const [enrolling, setEnrolling] = useState(false);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const load = () => api.get("/api/devices").then(setList).catch(() => {});
+  useEffect(() => {
+    load();
+  }, []);
+  const mine = info?.deviceId && list.some((d) => d.id === info.deviceId);
+
+  const enroll = async () => {
+    setBusy(true);
+    try {
+      await enrollFingerprint(code);
+      toast("Huella activada. La próxima vez entrarás con ella.", "xp");
+      setEnrolling(false);
+      setCode("");
+      setInfo(appInfo());
+      load();
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (d) => {
+    try {
+      await api.del(`/api/devices/${d.id}`);
+      if (d.id === info?.deviceId) {
+        forgetFingerprint();
+        setInfo(appInfo());
+      }
+      toast(`Huella quitada de ${d.name}.`);
+      load();
+    } catch (e) {
+      toast(e.message, "error");
+    }
+  };
+
+  return (
+    <section className="plate stack">
+      <div className="row-between">
+        <h2 className="row"><Fingerprint size={22} /> Entrar con huella</h2>
+        {inApp && <button className="btn btn-sm btn-ghost" onClick={changeServer}><Server size={14} /> Cambiar servidor</button>}
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        La app de Android guarda una clave en el chip seguro del móvil que solo se puede usar con tu huella.
+        Si pierdes un móvil, quítalo de aquí y dejará de poder entrar.
+      </p>
+      {inApp && !mine && (
+        info?.available ? (
+          <button className="btn btn-primary" style={{ justifySelf: "start" }} onClick={() => setEnrolling(true)}>
+            <Fingerprint size={16} /> Activar huella en este móvil
+          </button>
+        ) : (
+          <div className="banner banner-warn"><ShieldAlert size={18} color="#E2BD74" /><span>Este móvil no tiene ninguna huella registrada. Añádela en los ajustes de Android y vuelve aquí.</span></div>
+        )
+      )}
+      {!inApp && list.length === 0 && (
+        <p className="small faint" style={{ margin: 0 }}>Instala la app de Android y actívala desde allí, en esta misma pantalla.</p>
+      )}
+      {list.length > 0 && (
+        <table className="table-plain">
+          <thead><tr><th>Móvil</th><th>Activada</th><th>Último uso</th><th /></tr></thead>
+          <tbody>
+            {list.map((d) => (
+              <tr key={d.id}>
+                <td className="row" style={{ gap: 6 }}><Smartphone size={14} /> {d.name}{d.id === info?.deviceId ? " (este)" : ""}</td>
+                <td>{fmtDateTime(d.created_at)}</td>
+                <td>{d.last_used ? fmtDateTime(d.last_used) : "Nunca"}</td>
+                <td style={{ textAlign: "right" }}><button className="btn btn-sm btn-danger" onClick={() => revoke(d)}>Quitar</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {enrolling && (
+        <Modal title="Activar huella" onClose={() => setEnrolling(false)}>
+          <div className="stack">
+            <p className="muted small" style={{ margin: 0 }}>Confirma con tu código 2FA. A partir de ahora, en este móvil podrás entrar solo con la huella.</p>
+            <label className="field">Código 2FA<input className="input code-input" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} autoFocus /></label>
+            <button className="btn btn-primary" disabled={busy || code.length !== 6} onClick={enroll}>{busy ? "Activando…" : "Activar huella"}</button>
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }
@@ -201,12 +296,7 @@ function Data() {
   const doExport = async () => {
     try {
       const res = await api.raw("POST", "/api/export", { code });
-      const blob = await res.blob();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `horaculo-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      await saveBlob(await res.blob(), `horaculo-${new Date().toISOString().slice(0, 10)}.json`);
       toast("Exportación descargada. Ese fichero no está cifrado: guárdalo con cuidado.", "info", 8000);
       setMode(null);
       setCode("");

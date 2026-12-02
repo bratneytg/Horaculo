@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/night">
+
+    <WebView
+        android:id="@+id/web"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/night" />
+
+    <!-- Bloqueo con huella al abrir o al volver tras un rato -->
+    <LinearLayout
+        android:id="@+id/lock"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/night"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="96dp"
+            android:layout_height="96dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_sigil" />
+
+        <TextView
+            style="@style/Title"
+            android:layout_marginTop="20dp"
+            android:text="Horaculo" />
+
+        <TextView
+            style="@style/Body"
+            android:layout_marginTop="6dp"
+            android:gravity="center"
+            android:text="Bloqueado. Usa tu huella para entrar." />
+
+        <Button
+            android:id="@+id/unlockBtn"
+            style="@style/BrassButton"
+            android:layout_marginTop="28dp"
+            android:text="Desbloquear con huella" />
+    </LinearLayout>
+
+    <!-- Primera vez: dirección del servidor -->
+    <ScrollView
+        android:id="@+id/setup"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/night"
+        android:fillViewport="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="vertical"
+            android:padding="28dp">
+
+            <ImageView
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_sigil" />
+
+            <TextView
+                style="@style/Title"
+                android:layout_marginTop="18dp"
+                android:text="Conecta con tu Horaculo" />
+
+            <TextView
+                style="@style/Body"
+                android:layout_marginTop="8dp"
+                android:text="Escribe la dirección HTTPS de tu servidor, la misma que abres en el navegador. Si usas Tailscale, ten la app de Tailscale conectada en este móvil." />
+
+            <EditText
+                android:id="@+id/serverInput"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="22dp"
+                android:background="@drawable/input_bg"
+                android:hint="https://servidor.tu-tailnet.ts.net:8443"
+                android:importantForAutofill="no"
+                android:inputType="textUri"
+                android:paddingHorizontal="14dp"
+                android:textColor="@color/parchment"
+                android:textColorHint="#7D77A7"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/setupError"
+                style="@style/Body"
+                android:layout_marginTop="10dp"
+                android:textColor="@color/error"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/connectBtn"
+                style="@style/BrassButton"
+                android:layout_marginTop="20dp"
+                android:text="Conectar" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Sin conexión -->
+    <LinearLayout
+        android:id="@+id/offline"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/night"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp"
+        android:visibility="gone">
+
+        <TextView
+            style="@style/Title"
+            android:text="Sin conexión" />
+
+        <TextView
+            android:id="@+id/offlineText"
+            style="@style/Body"
+            android:layout_marginTop="8dp"
+            android:gravity="center" />
+
+        <Button
+            android:id="@+id/retryBtn"
+            style="@style/BrassButton"
+            android:layout_marginTop="24dp"
+            android:text="Reintentar" />
+
+        <Button
+            android:id="@+id/changeServerBtn"
+            style="@style/GhostButton"
+            android:layout_marginTop="8dp"
+            android:text="Cambiar servidor" />
+    </LinearLayout>
+</FrameLayout>

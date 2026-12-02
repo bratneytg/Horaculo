@@ -1,0 +1,16 @@
+# Datos y secretos: NUNCA al repositorio
+data/
+secrets/
+backups/
+.env
+*.db
+*.db-wal
+*.db-shm
+*.key
+
+node_modules/
+frontend/dist/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store

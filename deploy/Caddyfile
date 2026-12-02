@@ -1,0 +1,14 @@
+# Caddy delante de Horaculo.
+# - Con dominio propio apuntando a tu casa: HORACULO_HOST=horaculo.midominio.com (certificado automático).
+# - Solo en tu red local: deja HORACULO_HOST con un nombre local y "tls internal"
+#   (tendrás que instalar la CA de Caddy en tus dispositivos: data/caddy/caddy/pki/authorities/local/root.crt).
+{$HORACULO_HOST} {
+	tls internal
+	encode zstd gzip
+	request_body {
+		max_size 80MB
+	}
+	reverse_proxy 127.0.0.1:{$HORACULO_PORT} {
+		header_up X-Forwarded-Host {host}
+	}
+}

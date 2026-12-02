@@ -1,0 +1,61 @@
+# Horaculo en tu servidor Ubuntu.
+#   1) ./scripts/install.sh       (genera secretos y .env)
+#   2) docker compose up -d --build
+# Solo escucha en 127.0.0.1: ponle delante HTTPS (Tailscale, Caddy o tu nginx). Ver README.
+
+services:
+  horaculo:
+    build: .
+    image: horaculo:latest
+    container_name: horaculo
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HORACULO_DATA_DIR: /data
+      HORACULO_MASTER_KEY_FILE: /run/secrets/master_key
+      HORACULO_SETUP_TOKEN_FILE: /run/secrets/setup_token
+      ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic_api_key
+      HORACULO_TRUST_PROXY: "true"
+    secrets:
+      - master_key
+      - setup_token
+      - anthropic_api_key
+    volumes:
+      - ./data:/data
+    ports:
+      - "127.0.0.1:${HORACULO_PORT:-8740}:8000"
+    # Endurecimiento del contenedor
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    shm_size: 256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    user: "10001:10001"
+    deploy:
+      resources:
+        limits:
+          memory: 3g
+
+  # HTTPS con Caddy (opcional): docker compose --profile caddy up -d
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["caddy"]
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+    environment:
+      HORACULO_HOST: ${HORACULO_HOST:-horaculo.local}
+      HORACULO_PORT: ${HORACULO_PORT:-8740}
+
+secrets:
+  master_key:
+    file: ./secrets/master.key
+  setup_token:
+    file: ./secrets/setup_token
+  anthropic_api_key:
+    file: ./secrets/anthropic_api_key

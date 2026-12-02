@@ -3,6 +3,7 @@
 # Se ejecuta DENTRO del servidor, en la carpeta del proyecto:
 #
 #   bash scripts/servidor.sh publicar          Da a Horaculo su propia dirección HTTPS en internet (Tailscale Funnel)
+#   bash scripts/servidor.sh limpiar           Quita Horaculo de los puertos del Tailscale del servidor (8443…) y devuelve el panel de EConsultor
 #   bash scripts/servidor.sh publico           Abre Horaculo a internet (tras publicar)
 #   bash scripts/servidor.sh privado           Lo deja solo para tus dispositivos con Tailscale
 #   bash scripts/servidor.sh direccion         Muestra la dirección de Horaculo
@@ -198,18 +199,40 @@ actualizaciones() {
 }
 
 # ───────── dirección propia con Tailscale ─────────
+# Si en el Tailscale del SERVIDOR quedó algún puerto apuntando a Horaculo (p. ej. el 8443 que se usó al
+# principio, que es el del panel de EConsultor), lo quita y deja el panel como estaba.
+limpiar_tailscale_servidor() {
+  command -v tailscale >/dev/null || return 0
+  local puertos
+  puertos="$(tailscale serve status --json 2>/dev/null | python3 -c '
+import json, sys
+try:
+    cfg = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+for hostport, web in (cfg.get("Web") or {}).items():
+    for h in (web.get("Handlers") or {}).values():
+        if ":8740" in str(h.get("Proxy", "")):
+            print(hostport.rsplit(":", 1)[1])
+' | sort -u)"
+  [ -n "$puertos" ] || return 0
+  local p
+  for p in $puertos; do
+    aviso "El Tailscale del servidor tiene Horaculo en su puerto ${p}. Lo quito (Horaculo va a tener su propia dirección)."
+    sudo tailscale funnel --https="$p" off >/dev/null 2>&1 || true
+    sudo tailscale serve --https="$p" off >/dev/null 2>&1 || true
+    if [ "$p" = 8443 ] && curl -fsS -m 5 http://127.0.0.1:8788/healthz >/dev/null 2>&1; then
+      sudo tailscale serve --bg --https=8443 http://127.0.0.1:8788 >/dev/null
+      ok "Panel de EConsultor restaurado en el 8443 (solo dentro de tu Tailscale, como estaba)."
+    fi
+  done
+}
+
 publicar() {
   [ -f .env ] || { alerta "Primero ejecuta ./scripts/install.sh"; exit 1; }
   titulo "Dirección propia para Horaculo"
 
-  # Aviso si quedó el Funnel que se probó en el 8443 del servidor (es el puerto del panel de EConsultor)
-  if command -v tailscale >/dev/null && tailscale serve status --json 2>/dev/null | grep -q '127.0.0.1:8740'; then
-    alerta "El Tailscale del servidor tiene Horaculo en uno de sus puertos (seguramente el 8443 del panel de EConsultor)."
-    echo "  Quítalo con:  sudo tailscale funnel --https=8443 off"
-    echo "  Y si usas el panel de EConsultor, vuelve a ponerlo con:  sudo tailscale serve --bg --https=8443 http://127.0.0.1:8788"
-    echo
-  fi
-
+  limpiar_tailscale_servidor
   # ¿El nodo ya está dado de alta? (contenedor respondiendo o sesión guardada en data/tailscale)
   local registrado=0
   if [ -n "$(fqdn)" ] || sudo test -s data/tailscale/tailscaled.state 2>/dev/null; then registrado=1; fi
@@ -299,10 +322,11 @@ case "${1:-}" in
   actualizar) actualizar ;;
   actualizaciones) actualizaciones "${2:-}" ;;
   publicar) publicar publico ;;
+  limpiar) limpiar_tailscale_servidor; ok "Tailscale del servidor revisado." ;;
   publico) modo publico ;;
   privado) modo privado ;;
   direccion) direccion ;;
   estado) estado ;;
   ia) ia "${2:-}" ;;
-  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

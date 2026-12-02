@@ -12,7 +12,13 @@ command -v docker >/dev/null || { warn "Falta Docker. Instálalo: https://docs.d
 docker compose version >/dev/null 2>&1 || { warn "Falta el plugin 'docker compose'."; exit 1; }
 command -v openssl >/dev/null || { warn "Falta openssl (sudo apt install openssl)."; exit 1; }
 
-mkdir -p secrets data backups
+mkdir -p data backups
+# Si ya se ejecutó antes, secrets/ pertenece al usuario del contenedor: lo recuperamos para trabajar
+# y al final se lo devolvemos.
+if [[ -d secrets && ! ( -r secrets && -w secrets && -x secrets ) ]]; then
+  sudo chown -R "$(id -u):$(id -g)" secrets
+fi
+mkdir -p secrets
 chmod 700 secrets
 
 if [[ -s secrets/master.key ]]; then
@@ -43,10 +49,11 @@ fi
 [[ -f .env ]] || { cp .env.example .env; say ".env creado a partir de .env.example"; }
 set -a; source .env; set +a
 
+# Permisos ANTES de cambiar el dueño (después tu usuario ya no puede listar secrets/)
+chmod 600 secrets/master.key secrets/setup_token secrets/anthropic_api_key
 # El contenedor corre como el usuario $APP_UID sin privilegios
 sudo chown -R "$APP_UID:$APP_UID" data secrets
-sudo chmod 600 secrets/*
-sudo chmod 700 data
+sudo chmod 700 data secrets
 
 cat <<MSG
 

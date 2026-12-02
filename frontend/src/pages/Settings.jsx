@@ -6,7 +6,7 @@ import { useApp } from "../App.jsx";
 import { fmtDateTime, fmtNum } from "../lib.js";
 import { Modal, useToast } from "../ui.jsx";
 
-const EVENT = { device: "Huella", login: "Inicio de sesión", setup: "Instalación", password: "Cambio de contraseña", recovery: "Códigos de recuperación", export: "Exportación", wipe: "Borrado total" };
+const EVENT = { device: "Huella", device_login: "Entrada con huella", login: "Inicio de sesión", setup: "Instalación", password: "Cambio de contraseña", recovery: "Códigos de recuperación", export: "Exportación", wipe: "Borrado total" };
 
 export default function Settings({ onLogout }) {
   const { ai, about, reloadAbout } = useApp();
@@ -184,6 +184,7 @@ function Security({ onLogout }) {
     toast(`${r.revoked} sesiones cerradas.`);
     load();
   };
+  const alerts = events.filter((e) => e.alert).length;
   const failed = events.filter((e) => !e.ok).length;
   return (
     <section className="plate stack">
@@ -207,11 +208,18 @@ function Security({ onLogout }) {
       </div>
       <div>
         <h3 style={{ fontSize: "1.05rem", marginBottom: 8 }}>Registro de accesos</h3>
-        {failed > 0 && (
-          <div className="banner banner-warn" style={{ marginBottom: 10 }}>
-            <ShieldAlert size={18} color="#E2BD74" />
-            <span>{failed} intentos fallidos en los últimos registros. Si no eras tú, cambia la contraseña.</span>
+        {alerts > 0 ? (
+          <div className="banner banner-risk" style={{ marginBottom: 10 }}>
+            <ShieldAlert size={18} color="#E5625E" />
+            <span>
+              <b>{alerts === 1 ? "Alguien acertó tu contraseña" : `${alerts} veces alguien acertó tu contraseña`}</b> y
+              le frenó el código 2FA. Si no fuiste tú, cambia la contraseña ya y cierra las demás sesiones.
+            </span>
           </div>
+        ) : failed > 0 && (
+          <p className="small faint" style={{ margin: "0 0 10px" }}>
+            {failed} intentos fallidos. Si tu servidor está en internet es normal que haya bots probando: sin tu 2FA no pueden entrar.
+          </p>
         )}
         <div style={{ maxHeight: 260, overflow: "auto" }}>
           <table className="table-plain">
@@ -220,7 +228,7 @@ function Security({ onLogout }) {
               {events.map((e, i) => (
                 <tr key={i}>
                   <td>{fmtDateTime(e.ts)}</td><td>{EVENT[e.event] || e.event}{e.detail ? ` (${e.detail})` : ""}</td>
-                  <td style={{ color: e.ok ? "var(--pos)" : "var(--neg)" }}>{e.ok ? "Correcto" : "Fallido"}</td><td>{e.ip}</td>
+                  <td style={{ color: e.ok ? "var(--pos)" : "var(--neg)", fontWeight: e.alert ? 700 : 400 }}>{e.ok ? "Correcto" : e.alert ? "Contraseña acertada" : "Fallido"}</td><td>{e.ip}</td>
                 </tr>
               ))}
             </tbody>

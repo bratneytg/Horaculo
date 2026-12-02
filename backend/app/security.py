@@ -13,7 +13,7 @@ import qrcode.image.svg
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from fastapi import Depends, HTTPException, Request, Response
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .config import get_settings
@@ -25,8 +25,10 @@ _ph = PasswordHasher(time_cost=3, memory_cost=64 * 1024, parallelism=2)
 _DUMMY_HASH = _ph.hash("horaculo-dummy-password")
 
 MIN_PASSWORD_LEN = 12
-MAX_FAILS_PER_IP = 5           # en 15 minutos
-MAX_FAILS_GLOBAL = 20          # en 1 hora (app de un solo usuario)
+MAX_FAILS_PER_IP = 5           # contraseña: fallos por IP en 15 minutos
+MAX_FAILS_GLOBAL = 60          # contraseña: fallos totales en 1 hora (frena ataques repartidos)
+MAX_FAILS_PER_DEVICE = 10      # huella: fallos por móvil en 15 minutos (independiente de la contraseña)
+PASSWORD_ALERT = "contraseña correcta, código 2FA incorrecto"
 
 
 def cookie_name() -> str:
@@ -123,11 +125,32 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "desconocida"
 
 
-def log_event(db: Session, event: str, ok: bool, ip: str, detail: str | None = None) -> None:
-    db.add(AuthEvent(event=event, ok=ok, ip_mac=vault().mac("ip:" + ip), ip=ip, detail=detail))
+def log_event(db: Session, event: str, ok: bool, ip: str, detail: str | None = None, key: str | None = None) -> None:
+    """Registra un evento. `key` permite contar fallos por algo distinto de la IP (p. ej. un móvil)."""
+    db.add(AuthEvent(event=event, ok=ok, ip_mac=vault().mac(key or "ip:" + ip), ip=ip, detail=detail))
+    # Con el servidor en internet los bots llenan el registro: se poda de vez en cuando
+    if secrets.randbelow(50) == 0:
+        db.execute(delete(AuthEvent).where(AuthEvent.ts < now() - timedelta(days=180)))
+        excess = (db.scalar(select(func.count()).select_from(AuthEvent)) or 0) - 20_000
+        if excess > 0:
+            oldest = select(AuthEvent.id).order_by(AuthEvent.id).limit(excess).scalar_subquery()
+            db.execute(delete(AuthEvent).where(AuthEvent.id.in_(oldest)))
+
+
+def check_device_rate_limit(db: Session, device_id: str) -> None:
+    fails = db.scalar(
+        select(func.count()).select_from(AuthEvent).where(
+            AuthEvent.ok.is_(False), AuthEvent.event == "device_login",
+            AuthEvent.ip_mac == vault().mac("dev:" + device_id), AuthEvent.ts > now() - timedelta(minutes=15),
+        )
+    )
+    if (fails or 0) >= MAX_FAILS_PER_DEVICE:
+        raise HTTPException(429, "Demasiados intentos con la huella. Espera unos minutos.")
 
 
 def check_rate_limit(db: Session, ip: str) -> None:
+    """Límite para contraseña/2FA. El login con huella tiene su propio contador, así que
+    los bots que prueban contraseñas desde internet no pueden dejarte fuera de la app."""
     t = now()
     ip_mac = vault().mac("ip:" + ip)
     fails_ip = db.scalar(

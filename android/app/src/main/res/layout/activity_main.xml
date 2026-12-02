@@ -77,7 +77,7 @@
             <TextView
                 style="@style/Body"
                 android:layout_marginTop="8dp"
-                android:text="Escribe la dirección HTTPS de tu servidor, la misma que abres en el navegador. Si usas Tailscale, ten la app de Tailscale conectada en este móvil." />
+                android:text="Escribe la dirección HTTPS de tu servidor, la misma que abres en el navegador." />
 
             <EditText
                 android:id="@+id/serverInput"

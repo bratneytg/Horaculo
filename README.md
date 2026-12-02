@@ -69,16 +69,30 @@ docker compose up -d --build
 Horaculo queda escuchando en `127.0.0.1:8740` (cámbialo con `HORACULO_PORT` en `.env` si choca con EConsultor
 o Bicho). Ahora ponle HTTPS delante: **el navegador solo deja usar el micrófono con HTTPS**.
 
-### Opción A (recomendada): Tailscale
+### Opción A (recomendada): Tailscale Funnel, accesible desde internet
 
-Accedes desde el móvil y el PC estés donde estés, con certificado válido y sin abrir puertos en el router:
+Tailscale va **solo en el servidor**; el móvil y el PC entran desde cualquier navegador sin instalar nada,
+sin dominio propio y sin abrir puertos en el router:
 
 ```bash
-sudo tailscale serve --bg --https=8443 8740
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up                                   # inicia sesión con el enlace que te da
+sudo tailscale funnel --bg --https=8443 8740
 ```
 
-Abre la URL que te muestra (`https://tu-servidor.tu-tailnet.ts.net:8443`). Si ya usas el 443 para otra app,
-este comando usa el 8443 y no la pisa.
+La primera vez `funnel` te da un enlace para activar HTTPS y Funnel en tu cuenta: ábrelo, acepta y repite el
+comando. Al final verás tu dirección, del tipo `https://tu-servidor.tailXXXX.ts.net:8443`. Funnel solo admite
+los puertos 443, 8443 y 10000; se usa el 8443 para no chocar con otras apps.
+
+El cifrado llega hasta tu servidor: los relés de Tailscale reenvían el tráfico pero no pueden leerlo.
+
+**Estar en internet** significa que cualquiera puede llegar a la pantalla de login (los bots la encontrarán,
+porque los certificados son públicos). Lo que les frena: contraseña larga con argon2id, 2FA obligatorio,
+límite de intentos por IP y global, y el login con huella tiene su propio contador para que los bots no te
+puedan bloquear la app. Si alguien acierta tu contraseña pero falla el 2FA, Horaculo te avisa en el Panel.
+
+Si prefieres que solo se pueda entrar desde tus dispositivos con Tailscale instalado, usa
+`tailscale serve` en lugar de `tailscale funnel` (mismos argumentos).
 
 ### Opción B: Caddy (incluido)
 
@@ -111,7 +125,7 @@ La app abre tu Horaculo y te deja entrar con la huella en lugar de contraseña +
 
 **Instalar**: en el móvil abre <https://github.com/bratneytg/Horaculo/releases>, descarga la última
 `horaculo-*.apk` e instálala (Android te pedirá permitir instalar apps de esa fuente). Requisitos: Android 10
-o superior, una huella registrada en el móvil y la app de Tailscale conectada si usas Tailscale.
+o superior y una huella registrada en el móvil.
 
 **Primer uso**:
 1. Escribe la dirección HTTPS de tu servidor (la misma que en el navegador).

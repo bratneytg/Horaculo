@@ -135,7 +135,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
-                    showOffline("No llego a $serverOrigin (${error.description}).\n¿Está encendido el servidor y Tailscale conectado en el móvil?")
+                    showOffline("No llego a $serverOrigin (${error.description}).\n¿Tienes internet y está encendido el servidor?")
                 }
             }
         }

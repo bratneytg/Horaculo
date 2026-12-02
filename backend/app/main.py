@@ -55,6 +55,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         h["X-Content-Type-Options"] = "nosniff"
         h["X-Frame-Options"] = "DENY"
         h["Referrer-Policy"] = "no-referrer"
+        h["X-Robots-Tag"] = "noindex, nofollow"
         h["Permissions-Policy"] = "microphone=(self), camera=(), geolocation=(), payment=(), usb=()"
         h["Cross-Origin-Opener-Policy"] = "same-origin"
         h["Cross-Origin-Resource-Policy"] = "same-origin"

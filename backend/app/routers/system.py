@@ -16,7 +16,7 @@ from ..config import get_settings
 from ..db import engine, get_db
 from ..domain import CATEGORIES, HORIZONS, PERIODS, level_for
 from ..models import (
-    AIUsage, AudioClip, Entry, Insight, Job, Mission, ProfileVersion, Question, Scenario, Setting, User,
+    AIUsage, AuthEvent, AudioClip, Entry, Insight, Job, Mission, ProfileVersion, Question, Scenario, Setting, User,
 )
 from ..security import client_ip, log_event, require_user, verify_totp
 from ..transcribe import delete_audio
@@ -94,6 +94,10 @@ def stats(db: Session = Depends(get_db)):
         if len(recent_ins) >= 10:
             break
     activity = Counter(_local_date(e.created_at).isoformat() for e in entries)
+    from ..security import PASSWORD_ALERT
+    alerts = sum(1 for ev in db.scalars(select(AuthEvent).where(
+        AuthEvent.ok.is_(False), AuthEvent.event == "login", AuthEvent.ts > datetime.now(timezone.utc) - timedelta(days=7)))
+        if ev.detail == PASSWORD_ALERT)
     return {
         "entries": len(entries), "words": words, "audio_entries": n_audio,
         "private_entries": sum(1 for e in entries if e.private),
@@ -112,6 +116,7 @@ def stats(db: Session = Depends(get_db)):
         "entries_since_profile": since_profile,
         "recent_insights": [{"label": i.label, "type": i.type, "polarity": i.polarity, "entry_id": i.entry_id} for i in recent_ins],
         "activity": activity,
+        "security_alerts": alerts,
         "valence_avg": round(sum(e.valence for e in entries) / len(entries), 2) if entries else 0,
     }
 

@@ -23,7 +23,9 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Device, DeviceChallenge, User, now
-from ..security import check_rate_limit, client_ip, create_session, log_event, require_user, verify_totp
+from ..security import (
+    check_device_rate_limit, check_rate_limit, client_ip, create_session, log_event, require_user, verify_totp,
+)
 
 router = APIRouter(prefix="/api", tags=["devices"])
 MAX_DEVICES = 5
@@ -96,13 +98,11 @@ class ChallengeIn(BaseModel):
 
 @router.post("/auth/device/challenge")
 def challenge(body: ChallengeIn, request: Request, db: Session = Depends(get_db)):
-    ip = client_ip(request)
-    check_rate_limit(db, ip)
     d = db.get(Device, body.device_id)
     if not d:
-        log_event(db, "login", False, ip, "huella: dispositivo desconocido o revocado")
-        db.commit()
+        # Un identificador desconocido no sirve para nada: no se registra (evita llenar el log con bots)
         raise HTTPException(401, "Este móvil ya no está vinculado. Entra con contraseña y vuelve a activar la huella.")
+    check_device_rate_limit(db, d.id)
     db.execute(delete(DeviceChallenge).where(DeviceChallenge.expires_at < now()))
     nonce = secrets.token_urlsafe(32)
     db.add(DeviceChallenge(nonce_hash=hashlib.sha256(nonce.encode()).hexdigest(), device_id=d.id,
@@ -120,9 +120,11 @@ class DeviceLoginIn(BaseModel):
 @router.post("/auth/device/login")
 def device_login(body: DeviceLoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     ip = client_ip(request)
-    check_rate_limit(db, ip)
-    ch = db.get(DeviceChallenge, hashlib.sha256(body.nonce.encode()).hexdigest())
     d = db.get(Device, body.device_id)
+    if not d:
+        raise HTTPException(401, "Este móvil ya no está vinculado.")
+    check_device_rate_limit(db, d.id)
+    ch = db.get(DeviceChallenge, hashlib.sha256(body.nonce.encode()).hexdigest())
     ok = False
     if ch and d and ch.device_id == d.id and _aware(ch.expires_at) > now():
         db.delete(ch)  # un solo uso, salga bien o mal
@@ -134,7 +136,7 @@ def device_login(body: DeviceLoginIn, request: Request, response: Response, db: 
             ok = False
     user = db.scalars(select(User).where(User.totp_confirmed.is_(True)).limit(1)).first()
     if not ok or not user:
-        log_event(db, "login", False, ip, "huella: firma o reto no válidos")
+        log_event(db, "device_login", False, ip, f"huella: firma o reto no válidos ({d.name})", key="dev:" + d.id)
         db.commit()
         raise HTTPException(401, "No se pudo verificar la huella. Vuelve a intentarlo.")
     d.last_used = now()

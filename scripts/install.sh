@@ -59,8 +59,9 @@ cat <<MSG
 
 Listo. Siguientes pasos:
   1) docker compose up -d --build
-  2) Pon HTTPS delante (lo más sencillo, con Tailscale):
-       sudo tailscale serve --bg --https=8443 ${HORACULO_PORT:-8740}
+  2) Publícalo con HTTPS (Tailscale solo en el servidor; el móvil no necesita nada):
+       curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up
+       sudo tailscale funnel --bg --https=8443 ${HORACULO_PORT:-8740}
   3) Abre la URL que te dé Tailscale y completa la instalación con este token:
        $(sudo cat secrets/setup_token)
   4) Programa copias:  crontab -e  y añade

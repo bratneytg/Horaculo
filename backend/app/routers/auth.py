@@ -11,7 +11,7 @@ from ..config import get_settings
 from ..db import get_db
 from ..models import AuthEvent, AuthSession, User
 from ..security import (
-    check_rate_limit, client_ip, create_session, current_session, destroy_session, hash_password, log_event,
+    PASSWORD_ALERT, check_rate_limit, client_ip, create_session, current_session, destroy_session, hash_password, log_event,
     new_recovery_codes, new_totp_secret, password_problems, qr_svg, require_user, session_token_hash,
     totp_uri, use_recovery_code, verify_password, verify_totp,
 )
@@ -118,7 +118,8 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         if not code_ok and len(body.code.strip()) >= 10:
             code_ok = used_recovery = use_recovery_code(u, body.code)
     if not (pw_ok and code_ok and u):
-        log_event(db, "login", False, ip, "credenciales incorrectas")
+        # Contraseña buena + 2FA malo es una señal seria: alguien conoce tu contraseña
+        log_event(db, "login", False, ip, PASSWORD_ALERT if pw_ok else "credenciales incorrectas")
         db.commit()
         raise HTTPException(401, "Contraseña o código incorrectos")
     log_event(db, "login", True, ip, "con código de recuperación" if used_recovery else None)
@@ -194,4 +195,5 @@ def revoke_others(request: Request, user: User = Depends(require_user), db: Sess
 @router.get("/events")
 def events(user: User = Depends(require_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(AuthEvent).order_by(AuthEvent.id.desc()).limit(60)).all()
-    return [{"ts": e.ts, "event": e.event, "ok": e.ok, "ip": e.ip, "detail": e.detail} for e in rows]
+    return [{"ts": e.ts, "event": e.event, "ok": e.ok, "ip": e.ip, "detail": e.detail,
+             "alert": (not e.ok) and e.detail == PASSWORD_ALERT} for e in rows]

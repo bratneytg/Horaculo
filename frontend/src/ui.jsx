@@ -39,6 +39,8 @@ const JOB_LABEL = {
   scenario: "Simulando futuros",
   questions: "Fabricando preguntas",
   transcribe: "Transcribiendo audio",
+  test_reading: "Leyendo tu prueba",
+  experiment: "Diseñando un experimento",
 };
 
 export function JobsProvider({ children }) {

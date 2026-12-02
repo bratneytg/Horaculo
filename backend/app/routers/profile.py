@@ -11,6 +11,7 @@ from ..ai.services import synthesize_profile
 from ..config import get_settings
 from ..db import get_db
 from ..models import Entry, Insight, Job, ProfileVersion
+from ..psico.context import done_sessions
 from ..security import require_user
 
 router = APIRouter(prefix="/api", tags=["profile"], dependencies=[Depends(require_user)])
@@ -58,8 +59,9 @@ def generate(db: Session = Depends(get_db)):
     if running:
         return {"job_id": running.id}
     n = db.scalar(select(func.count()).select_from(Entry).where(Entry.private.is_(False))) or 0
+    n += len({t.instrument for t in done_sessions(db)})
     if n < 3:
-        raise HTTPException(400, "Escribe al menos 3 entradas (no privadas) antes de consultar al oráculo")
+        raise HTTPException(400, "Escribe al menos 3 entradas o completa pruebas (no privadas) antes de consultar al oráculo")
     job = jobs.submit(db, "profile", synthesize_profile)
     return {"job_id": job.id}
 

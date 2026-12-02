@@ -116,7 +116,7 @@ function QuestionMode({ params }) {
           <div className="deck-meta">
             <span className="tag">{CATEGORIES[q.category]}</span>
             <span className="tag">{DEPTH[q.depth]}</span>
-            {q.source !== "bank" && <span className="tag tag-dot">{q.source === "followup" ? "Seguimiento" : "Fabricada para ti"}</span>}
+            {q.source !== "bank" && <span className="tag tag-dot">{q.source === "followup" ? "Seguimiento" : q.source === "test" ? "De una prueba" : "Fabricada para ti"}</span>}
             <span className="faint xs" style={{ marginLeft: "auto" }}>{idx + 1} de {items.length}</span>
           </div>
           {q.from_entry && (

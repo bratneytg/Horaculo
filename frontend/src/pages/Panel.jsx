@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Mic, PenLine, RefreshCw, SkipForward, Sparkles } from "lucide-react";
+import { FlaskConical, Mic, PenLine, RefreshCw, SkipForward, Sparkles } from "lucide-react";
 import { api } from "../api.js";
 import { useApp } from "../App.jsx";
 import Astrolabe from "../components/Astrolabe.jsx";
+import { TestIcon } from "../components/testviz.jsx";
 import { CATEGORIES, DEPTH, fmtDate, fmtNum, greeting } from "../lib.js";
 import { Sigil, useJobs, useToast } from "../ui.jsx";
 
@@ -12,15 +13,18 @@ export default function Panel() {
   const [stats, setStats] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [qi, setQi] = useState(0);
+  const [nextTest, setNextTest] = useState(null);
   const navigate = useNavigate();
   const toast = useToast();
   const { track } = useJobs();
 
   const load = useCallback(async () => {
-    const [s, q] = await Promise.all([api.get("/api/stats"), api.get("/api/questions/next?limit=8")]);
+    const [s, q, t] = await Promise.all([api.get("/api/stats"), api.get("/api/questions/next?limit=8"), api.get("/api/pruebas").catch(() => null)]);
     setStats(s);
     setQuestions(q.items);
     setQi(0);
+    const rec = t?.recommended && t.items.find((i) => i.id === t.recommended);
+    setNextTest(rec ? { ...rec, done: t.done_count, total: t.total } : null);
   }, []);
   useEffect(() => {
     load().catch((e) => toast(e.message, "error"));
@@ -124,8 +128,19 @@ export default function Panel() {
           <div className="stat-line">
             <div className="stat"><b>{stats.streak}</b><span>{stats.streak === 1 ? "día de racha" : "días de racha"}</span></div>
             <div className="stat"><b>{stats.coverage}/{stats.coverage_total}</b><span>áreas exploradas</span></div>
+            <div className="stat"><b>{stats.tests_done}</b><span>pruebas hechas</span></div>
             <div className="stat"><b>{stats.missions_done}</b><span>misiones cumplidas</span></div>
           </div>
+
+          {nextTest && (
+            <Link to={`/pruebas/${nextTest.id}`} className="next-test">
+              <span className="test-icon"><TestIcon name={nextTest.icon} size={20} /></span>
+              <span className="stack-sm" style={{ gap: 2 }}>
+                <span className="xs muted row" style={{ gap: 6 }}><FlaskConical size={12} /> {nextTest.runs ? "Toca repetir" : "Prueba recomendada"} · {nextTest.minutes} min</span>
+                <b>{nextTest.name}</b>
+              </span>
+            </Link>
+          )}
 
           <div className="stack-sm">
             <div className="row-between small">
@@ -163,9 +178,9 @@ export default function Panel() {
           ) : (
             <div className="stack">
               <p className="muted">
-                Con 3 relatos el oráculo puede hacer un primer retrato. Cuantos más escribas, más preciso y más incómodo será.
+                Con 3 relatos o pruebas el oráculo puede hacer un primer retrato. Cuantos más hagas, más preciso y más incómodo será.
               </p>
-              <button className="btn btn-primary" disabled={stats.entries - stats.private_entries < 3 || !ai?.enabled} onClick={consult}>
+              <button className="btn btn-primary" disabled={!stats.profile_ready || !ai?.enabled} onClick={consult}>
                 Consultar al oráculo
               </button>
             </div>

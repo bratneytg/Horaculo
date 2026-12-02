@@ -16,8 +16,9 @@ from ..config import get_settings
 from ..db import engine, get_db
 from ..domain import CATEGORIES, HORIZONS, PERIODS, level_for
 from ..models import (
-    AIUsage, AudioClip, Entry, Insight, Job, Mission, ProfileVersion, Question, Scenario, Setting, User,
+    AIUsage, AudioClip, CustomTest, Entry, Insight, Job, Mission, ProfileVersion, Question, Scenario, Setting, TestSession, User,
 )
+from ..psico import BY_ID as TEST_DEFS
 from ..security import client_ip, log_event, require_user, verify_totp
 from ..transcribe import delete_audio
 
@@ -63,7 +64,11 @@ def stats(db: Session = Depends(get_db)):
     missions_done = db.scalars(select(Mission).where(Mission.status == "done")).all()
     n_profiles = db.scalar(select(func.count()).select_from(ProfileVersion)) or 0
     n_scen = db.scalar(select(func.count()).select_from(Scenario).where(Scenario.status == "done")) or 0
-    xp = sum(e.xp for e in entries) + sum(m.xp for m in missions_done) + n_profiles * 15 + n_scen * 5
+    tests_done = db.scalars(select(TestSession).where(TestSession.status == "done")).all()
+    test_ids = {t.instrument for t in tests_done}
+    xp = (sum(e.xp for e in entries) + sum(m.xp for m in missions_done) + n_profiles * 15 + n_scen * 5
+          + sum(t.xp for t in tests_done))
+    group_done = lambda g: all(i in test_ids for i, d in TEST_DEFS.items() if d["group"] == g)  # noqa: E731
     words = sum(e.word_count for e in entries)
     hard_answered = db.scalar(select(func.count()).select_from(Question).where(
         Question.status == "answered", Question.depth == "incomoda")) or 0
@@ -82,6 +87,10 @@ def stats(db: Session = Depends(get_db)):
         ("valiente", "Sin anestesia", "Responde 5 preguntas incómodas", hard_answered >= 5),
         ("cumplidor", "Del dicho al hecho", "Completa 5 misiones", len(missions_done) >= 5),
         ("novela", "Novela propia", "10.000 palabras escritas", words >= 10_000),
+        ("cobaya", "Conejillo de indias", "Completa 3 pruebas distintas", len(test_ids) >= 3),
+        ("radiografia", "Radiografía completa", "Completa todas las pruebas de personalidad", group_done("personalidad")),
+        ("economicus", "Homo economicus", "Completa los cuatro juegos de decisión", group_done("decisiones")),
+        ("experimento", "Sujeto experimental", "Completa un experimento del oráculo", any(t.instrument.startswith("exp") for t in tests_done)),
     ]
     last_profile = db.scalars(select(ProfileVersion).order_by(ProfileVersion.id.desc()).limit(1)).first()
     since_profile = sum(1 for e in entries if last_profile and e.created_at > last_profile.created_at) if last_profile else len(entries)
@@ -113,6 +122,9 @@ def stats(db: Session = Depends(get_db)):
         "recent_insights": [{"label": i.label, "type": i.type, "polarity": i.polarity, "entry_id": i.entry_id} for i in recent_ins],
         "activity": activity,
         "valence_avg": round(sum(e.valence for e in entries) / len(entries), 2) if entries else 0,
+        "tests_done": len(test_ids),
+        "profile_ready": (len(entries) - sum(1 for e in entries if e.private)
+                          + len({t.instrument for t in tests_done if not t.private})) >= 3,
     }
 
 
@@ -203,6 +215,12 @@ def export(body: CodeIn, request: Request, user: User = Depends(require_user), d
                       for s in db.scalars(select(Scenario).order_by(Scenario.id))],
         "missions": [{"title": m.title, "detail": m.detail, "area": m.area, "status": m.status, "difficulty": m.difficulty,
                       "created_at": m.created_at.isoformat()} for m in db.scalars(select(Mission))],
+        "tests": [{"id": t.id, "instrument": t.instrument, "status": t.status, "private": t.private, "answers": t.answers,
+                   "result": t.result, "reading": t.reading, "started_at": t.started_at.isoformat(),
+                   "completed_at": t.completed_at.isoformat() if t.completed_at else None}
+                  for t in db.scalars(select(TestSession).order_by(TestSession.id))],
+        "experiments": [{"id": c.id, "created_at": c.created_at.isoformat(), "focus": c.focus, "definition": c.definition}
+                        for c in db.scalars(select(CustomTest).order_by(CustomTest.id))],
     }
     return Response(json.dumps(data, ensure_ascii=False, indent=2), media_type="application/json",
                     headers={"Content-Disposition": 'attachment; filename="horaculo-export.json"', "Cache-Control": "no-store"})
@@ -221,7 +239,7 @@ def wipe(body: WipeIn, request: Request, user: User = Depends(require_user), db:
         raise HTTPException(400, "Código incorrecto")
     for clip in db.scalars(select(AudioClip)):
         delete_audio(clip.id)
-    for model in (Insight, AudioClip, Mission, Scenario, Entry, Question, ProfileVersion, Job, AIUsage, Setting):
+    for model in (Insight, AudioClip, Mission, Scenario, TestSession, CustomTest, Entry, Question, ProfileVersion, Job, AIUsage, Setting):
         db.execute(delete(model))
     log_event(db, "wipe", True, client_ip(request))
     db.commit()

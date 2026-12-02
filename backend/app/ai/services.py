@@ -15,6 +15,7 @@ from ..domain import (
 )
 from ..jobs import JobError, set_progress
 from ..models import Entry, Insight, Mission, ProfileVersion, Question, Scenario, Setting, now
+from ..psico.context import done_sessions, tests_digest
 from . import prompts, schemas
 from .client import is_mock, structured, text_block
 
@@ -145,9 +146,10 @@ def build_corpus(entries: list[Entry], budget: int) -> tuple[str, int]:
 def synthesize_profile(db: Session, *, job_id: str | None = None) -> dict:
     s = get_settings()
     entries = ai_entries(db)
-    if len(entries) < 3:
-        raise JobError("Necesito al menos 3 entradas (no privadas) para construir un perfil.")
-    set_progress(job_id, f"Reuniendo {len(entries)} relatos…")
+    n_tests = len({t.instrument for t in done_sessions(db)})
+    if len(entries) + n_tests < 3:
+        raise JobError("Necesito al menos 3 entradas o pruebas (no privadas) para construir un perfil.")
+    set_progress(job_id, f"Reuniendo {len(entries)} relatos y {n_tests} pruebas…")
     corpus, n_full = build_corpus(entries, s.max_context_chars)
     counts = Counter(e.category for e in entries)
     coverage = ", ".join(f"{CATEGORIES[c]}: {counts.get(c, 0)}" for c in CATEGORIES)
@@ -167,15 +169,16 @@ def synthesize_profile(db: Session, *, job_id: str | None = None) -> dict:
         f"DATOS BÁSICOS\n{about_me(db)}\n\n"
         f"COBERTURA POR ÁREA (nº de entradas)\n{coverage}\n\n"
         f"PERFIL ANTERIOR (hipótesis a contrastar, no verdad)\n{prev_txt}\n\n"
-        f"CORPUS ({len(entries)} entradas; {n_full} completas, el resto resumidas)\n\n{corpus}"
+        f"RESULTADOS DE PRUEBAS ({n_tests})\n{tests_digest(db) or '(ninguna)'}\n\n"
+        f"CORPUS ({len(entries)} entradas; {n_full} completas, el resto resumidas)\n\n{corpus or '(sin relatos todavía: básate en las pruebas y dilo)'}"
     )
     set_progress(job_id, "El oráculo está pensando… (puede tardar 1-3 minutos)")
     data = structured(
-        kind="profile", model=s.model_deep, system=prompts.PROFILE_SYSTEM,
+        kind="profile", model=s.model_deep, system=prompts.PROFILE_SYSTEM + "\n" + prompts.TESTS_NOTE + prompts.PROFILE_TESTS_RULES,
         blocks=[text_block(context), text_block("Construye ahora el perfil completo siguiendo el esquema.")],
         schema=schemas.PROFILE, max_tokens=64000,
         mock_input={"entries": [{"id": e.id, "category": e.category, "text": e.body} for e in entries],
-                    "seed": prev.id if prev else 0},
+                    "seed": prev.id if prev else 0, "tests": n_tests},
     )
     set_progress(job_id, "Guardando y creando misiones…")
     data = normalize_profile(data)
@@ -267,6 +270,8 @@ def normalize_profile(d: dict) -> dict:
                                "why": str(x.get("why", "")), "first_step": str(x.get("first_step", ""))}
                               for x in L("recommendations") if x.get("title")][:12]
     out["data_gaps"] = [{k: str(x.get(k, "")) for k in ("topic", "why_it_matters", "suggested_question")} for x in L("data_gaps")][:10]
+    out["test_discrepancies"] = [{k: str(x.get(k, "")) for k in ("test", "measured", "observed", "reading")}
+                                 for x in L("test_discrepancies")][:8]
     out["risk_note"] = str(d.get("risk_note", ""))
     return out
 
@@ -294,6 +299,7 @@ def generate_questions(db: Session, *, job_id: str | None = None, count: int = 6
         f"ÁREAS PRIORITARIAS AHORA: {', '.join(low)}\n\n"
         f"HUECOS QUE SEÑALÓ EL ÚLTIMO PERFIL: {gaps}\n\n"
         f"HIPÓTESIS DEL PERFIL A PONER A PRUEBA:\n{hyps or '(aún no hay perfil)'}\n\n"
+        f"RESULTADOS DE PRUEBAS (pregunta por las discrepancias entre lo que dicen y lo que cuenta):\n{tests_digest(db, limit_chars=4000) or '(ninguna)'}\n\n"
         f"RESUMEN DE ENTRADAS RECIENTES:\n" + ("\n".join(recent) or "(ninguna)") + "\n\n"
         f"PREGUNTAS YA HECHAS (no repetir):\n" + "\n".join(f"- {t}" for t in asked) + "\n\n"
         f"Genera exactamente {count} preguntas nuevas."
@@ -356,6 +362,8 @@ def simulate(db: Session, *, job_id: str | None = None, scenario_id: int) -> dic
         profile_txt = json.dumps(prof.data, ensure_ascii=False) if prof else "(Aún no hay perfil: básate en los relatos.)"
         # Bloque estable y cacheable: perfil + resumen de relatos.
         stable = (f"DATOS BÁSICOS\n{about_me(db)}\n\nPERFIL PSICOLÓGICO ACTUAL\n{profile_txt}\n\n"
+                  f"RESULTADOS DE PRUEBAS (riesgo, paciencia, confianza, estilos de conflicto…: úsalos para predecir cómo decidiría)\n"
+                  f"{tests_digest(db) or '(ninguna)'}\n\n"
                   f"RESUMEN DEL RESTO DE RELATOS\n{digests or '(ninguno)'}")
         parent_txt = ""
         if sc.parent_id:

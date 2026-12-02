@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import {
-  BookOpen, Compass, GitFork, LogOut, Menu, PenLine, Settings as SettingsIcon, Swords, User, Waves,
+  BookOpen, Compass, FlaskConical, GitFork, LogOut, Menu, PenLine, Settings as SettingsIcon, Swords, User, Waves,
 } from "lucide-react";
 import { api, setUnauthorizedHandler } from "./api.js";
 import { JobsProvider, Sigil, Spinner, ToastProvider } from "./ui.jsx";
@@ -17,6 +17,9 @@ import ScenarioView from "./pages/ScenarioView.jsx";
 import Missions from "./pages/Missions.jsx";
 import Timeline from "./pages/Timeline.jsx";
 import Settings from "./pages/Settings.jsx";
+import Tests from "./pages/Tests.jsx";
+import TestRun from "./pages/TestRun.jsx";
+import TestResult from "./pages/TestResult.jsx";
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -76,6 +79,7 @@ export default function App() {
 const NAV = [
   { to: "/", label: "Panel", icon: Compass, end: true },
   { to: "/escribir", label: "Escribir", icon: PenLine },
+  { to: "/pruebas", label: "Pruebas", icon: FlaskConical },
   { to: "/diario", label: "Diario", icon: BookOpen },
   { to: "/perfil", label: "Perfil", icon: User },
   { to: "/simulador", label: "Simulador", icon: GitFork },
@@ -133,6 +137,9 @@ function Shell({ onLogout }) {
             <Route path="/perfil" element={<Profile />} />
             <Route path="/simulador" element={<Simulator />} />
             <Route path="/simulador/:id" element={<ScenarioView />} />
+            <Route path="/pruebas" element={<Tests />} />
+            <Route path="/pruebas/resultado/:sid" element={<TestResult />} />
+            <Route path="/pruebas/:iid" element={<TestRun />} />
             <Route path="/misiones" element={<Missions />} />
             <Route path="/linea-de-vida" element={<Timeline />} />
             <Route path="/ajustes" element={<Settings onLogout={logout} />} />

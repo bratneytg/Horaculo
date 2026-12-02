@@ -20,7 +20,8 @@ def _rng(*parts: object) -> random.Random:
 
 
 def respond(kind: str, inp: dict) -> dict:
-    return {"entry": _entry, "profile": _profile, "questions": _questions, "scenario": _scenario}[kind](inp)
+    return {"entry": _entry, "profile": _profile, "questions": _questions, "scenario": _scenario,
+            "test_reading": _test_reading, "custom_test": _custom_test}[kind](inp)
 
 
 def _entry(inp: dict) -> dict:
@@ -104,6 +105,9 @@ def _profile(inp: dict) -> dict:
             {"title": "Duerme 7 horas cinco noches seguidas", "detail": "(demo)", "area": "salud", "priority": "media", "difficulty": "facil", "why": "Base de todo lo demás", "first_step": "Pon una alarma para irte a dormir."},
         ],
         "data_gaps": [{"topic": "Infancia", "why_it_matters": "(demo) Explica patrones actuales.", "suggested_question": "¿Qué recuerdas de tu casa a los 8 años?"}],
+        "test_discrepancies": [{"test": "Motor interno", "measured": "(demo) Dices terminar lo que empiezas",
+                                "observed": "(demo) Tus relatos hablan de varios proyectos abandonados",
+                                "reading": "(demo) Te ves más constante de lo que muestran tus actos."}] if inp.get("tests") else [],
         "risk_note": "",
     }
 
@@ -183,4 +187,47 @@ def _scenario(inp: dict) -> dict:
                            "first_steps": ["Define qué significa éxito en 90 días", "Habla con alguien que ya lo haya hecho"]},
         "blind_spot_warning": "(demo) Estás valorando sobre todo el resultado, no el coste diario del camino.",
         "questions_to_reflect": ["¿Qué harías si supieras que no puede salir mal?", "¿Qué te diría tu yo de dentro de 5 años?"],
+    }
+
+
+def _test_reading(inp: dict) -> dict:
+    name = inp.get("name", "la prueba")
+    return {
+        "summary": (f"(MODO DEMO — lectura simulada de «{name}».)\n\n"
+                    "En el modo real, el oráculo cruza aquí tus puntuaciones con tus relatos y tus otras pruebas: qué confirma, "
+                    "qué contradice y qué significa para tus decisiones."),
+        "confirms": [{"point": "(demo) Lo que la prueba confirma", "evidence": "(demo) Un relato que lo respalda"}],
+        "contradicts": [{"point": "(demo) Dices una cosa y tus relatos muestran otra", "evidence": "(demo) Entrada de ejemplo",
+                         "reading": "(demo) Puede ser deseabilidad social o un cambio reciente."}],
+        "implications": ["(demo) Consecuencia concreta en tus decisiones", "(demo) Algo a vigilar en tus relaciones"],
+        "hypotheses": [{"key": h["key"], "verdict": ["confirmada", "matizada", "refutada"][i % 3], "evidence": "(demo)"}
+                       for i, h in enumerate(inp.get("hypotheses") or [])],
+        "follow_up_questions": [{"text": "(demo) Cuenta la última vez que actuaste justo al revés de lo que dice esta prueba.",
+                                 "rationale": "Contrastar autoinforme y conducta", "depth": "profunda", "category": "mente"}],
+        "risk_note": "",
+    }
+
+
+def _custom_test(inp: dict) -> dict:
+    focus = inp.get("focus") or ""
+    return {
+        "title": "(demo) La chispa y el combustible",
+        "intro": "(demo) Exploramos qué te hace arrancar proyectos y qué te hace dejarlos." + (f" Foco pedido: {focus}." if focus else ""),
+        "hypotheses": [
+            {"key": "h1", "statement": "Abandonas los proyectos cuando dejan de ser nuevos, no cuando se complican.", "why": "(demo)"},
+            {"key": "h2", "statement": "Buscas la aprobación de los demás antes de comprometerte con una meta.", "why": "(demo)"},
+        ],
+        "items": [
+            {"type": "likert", "text": "Me aburro de un proyecto en cuanto entiendo cómo funciona.", "hypothesis": "h1", "reverse": False, "options": []},
+            {"type": "likert", "text": "Lo que más me hace dejar algo es encontrarme un problema difícil.", "hypothesis": "h1", "reverse": True, "options": []},
+            {"type": "choice", "text": "Llevas tres semanas con un proyecto. Funciona, pero ahora toca la parte repetitiva. ¿Qué haces?",
+             "hypothesis": "h1", "reverse": False,
+             "options": ["Sigo, aunque me aburra", "Lo dejo aparcado y empiezo otra cosa", "Busco a alguien que haga esa parte", "Lo rediseño para que vuelva a ser interesante"]},
+            {"type": "likert", "text": "Antes de lanzarme a algo, necesito que alguien me diga que es buena idea.", "hypothesis": "h2", "reverse": False, "options": []},
+            {"type": "likert", "text": "Me da igual lo que opinen otros de mis proyectos.", "hypothesis": "h2", "reverse": True, "options": []},
+            {"type": "choice", "text": "Le cuentas una idea a un amigo y no le entusiasma. ¿Qué pasa con la idea?",
+             "hypothesis": "h2", "reverse": False,
+             "options": ["Nada, sigo igual", "Me hace dudar un par de días", "La abandono", "Me motiva más para demostrarle que se equivoca"]},
+            {"type": "text", "text": "Cuenta el último proyecto que dejaste: el momento exacto en que decidiste no seguir.", "hypothesis": "h1", "reverse": False, "options": []},
+        ],
     }

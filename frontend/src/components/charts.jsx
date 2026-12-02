@@ -40,7 +40,7 @@ function hbarPathLeft(x0, y, w, h, r = 4) {
 }
 
 /* ---------------- Radar Big Five ---------------- */
-export function Radar({ data, previous }) {
+export function Radar({ data, previous, measured }) {
   const { show, hide, node } = useTooltip();
   const [wrap, width] = useWidth(480);
   const fs = width < 460 ? 17 : 13;
@@ -75,6 +75,9 @@ export function Radar({ data, previous }) {
         {previous && (
           <polygon points={poly(previous)} fill="none" stroke={PREV} strokeWidth="2" strokeLinejoin="round" opacity=".9" />
         )}
+        {measured && (
+          <polygon points={poly(measured)} fill="none" stroke={MID} strokeWidth="2" strokeDasharray="6 4" strokeLinejoin="round" />
+        )}
         <polygon points={poly(cur)} fill={BRASS} fillOpacity=".12" stroke={BRASS} strokeWidth="2" strokeLinejoin="round" />
         {traits.map((t, i) => {
           const [x, y] = P(i, cur[t]);
@@ -88,10 +91,11 @@ export function Radar({ data, previous }) {
           );
         })}
       </svg>
-      {previous && (
+      {(previous || measured) && (
         <div className="legend" style={{ justifyContent: "center" }}>
-          <span><i className="line" style={{ "--c": BRASS }} />Ahora</span>
-          <span><i className="line" style={{ "--c": PREV }} />Perfil anterior</span>
+          <span><i className="line" style={{ "--c": BRASS }} />{measured ? "Lo que ve el oráculo" : "Ahora"}</span>
+          {previous && <span><i className="line" style={{ "--c": PREV }} />Perfil anterior</span>}
+          {measured && <span><i className="line" style={{ "--c": MID }} />Tu test (IPIP-NEO)</span>}
         </div>
       )}
       {node}

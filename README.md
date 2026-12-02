@@ -9,6 +9,9 @@ Tu oráculo personal. Una app web privada que vive en tu servidor y aprende de t
 - **Simular futuros**: le planteas una situación o decisión y te devuelve varios caminos con escenarios
   optimista, probable, pesimista e imprevisto, con probabilidades, cronología, señales tempranas y las trampas
   que *tú* en concreto tenderías a cometer.
+- **Ponerte a prueba**: cuestionarios científicos, juegos de economía conductual, tareas cognitivas, dilemas y preguntas
+  sobre tu vida. Las puntuaciones alimentan el perfil y el simulador, y la IA busca dónde no coincide lo que dicen las
+  pruebas con lo que cuentas.
 - **Convertirlo en acción**: las recomendaciones se transforman en misiones con XP, niveles y logros.
 
 ## Qué incluye
@@ -16,13 +19,40 @@ Tu oráculo personal. Una app web privada que vive en tu servidor y aprende de t
 | Pantalla | Qué hace |
 |---|---|
 | **Panel** | Astrolabio con tus áreas de vida (se ilumina según lo que cuentas), la aguja apunta al área que menos conoce el oráculo, pregunta del día, racha, nivel y logros. |
-| **Escribir** | Tres formas de entrada: preguntas que fabrica la app (banco inicial de 70 + generadas por IA + preguntas de seguimiento de tus relatos), relato libre y **grabación de voz** con transcripción local. Cada entrada puede marcarse como *solo para mí* (nunca se envía a la IA). |
+| **Escribir** | Tres formas de entrada: preguntas que fabrica la app (banco inicial de 111 + generadas por IA + preguntas de seguimiento de tus relatos y de tus pruebas), relato libre y **grabación de voz** con transcripción local. Cada entrada puede marcarse como *solo para mí* (nunca se envía a la IA). |
+| **Pruebas** | 24 pruebas en 6 grupos (cuestionarios validados, estado actual, juegos de decisión, pruebas cognitivas, dilemas y escenarios, tu historia) más **experimentos a medida** que diseña la IA para poner a prueba sus hipótesis sobre ti. Puntuación inmediata en tu servidor, gráficos propios, evolución entre repeticiones y **lectura del oráculo** que cruza cada resultado con tus relatos. |
 | **Diario** | Búsqueda y filtros. Cada entrada muestra lo que ha visto el oráculo: resumen, observaciones a favor y en contra, cómo te cuentas y preguntas para tirar del hilo. |
 | **Perfil** | Arquetipo, retrato, radar de los cinco grandes, dimensiones, la balanza fortalezas/debilidades, constelación de rasgos conectados, patrones (cuando → tú → y entonces), el espejo (dices / haces), rosa de áreas de vida, valores vividos vs declarados, capacidades, sesgos, recomendaciones, lo que aún no sabe de ti y evolución entre versiones. |
 | **Simulador** | Situación + opciones + horizonte (1 mes a 5 años). Árbol de futuros, factores clave, caminos con escenarios desplegables, recomendación con primeros pasos convertibles en misiones y "profundizar desde aquí" para encadenar simulaciones. Se puede plantear por voz. |
 | **Misiones** | Tablero por hacer / en marcha / cumplidas con XP según dificultad. |
 | **Línea de vida** | El río de tu vida: relatos por etapa y cómo los vives hoy. |
 | **Ajustes** | Datos sobre ti, estado y coste de la IA, sesiones, registro de accesos, contraseña, códigos de recuperación, exportar y borrar todo. |
+
+## Pruebas
+
+| Grupo | Pruebas |
+|---|---|
+| Personalidad | Los cinco grandes con 30 facetas (IPIP-NEO-120), Brújula de valores (PVQ-21 de Schwartz), Cómo te vinculas (apego adulto, ECR-R), El lado oscuro (Dirty Dozen), Cómo te tratas (Rosenberg + autocompasión SCS-SF), Qué haces con lo que sientes (ERQ), Motor interno (Grit-S + autocontrol BSCS + mentalidad de Dweck), Búho o alondra (cronotipo rMEQ + horario real) |
+| Cómo estás ahora | Termómetro vital (SWLS, WHO-5, PSS-10, soledad UCLA-3; pensado para repetir cada mes), Rueda de la vida (satisfacción frente a importancia en 12 áreas) |
+| Juegos de decisión | La lotería (aversión al riesgo de Holt y Laury, aversión a la pérdida, paradoja de Ellsberg, búsqueda de sensaciones), El precio de esperar (descuento temporal y sesgo del presente), Juegos de confianza (dictador, ultimátum, confianza, bienes públicos, castigo), El globo (BART) |
+| Mente en acción | Pensar rápido, pensar despacio (reflexión cognitiva), Colores traicioneros (Stroop), Memoria de dígitos |
+| Dilemas y escenarios | Dilemas morales (sacrificio, honestidad cotidiana y Oxford Utilitarianism Scale), Escenarios del día a día (estilos de conflicto de Thomas-Kilmann en 12 situaciones), Esto o aquello (32 duelos con tiempo de respuesta: donde más tardas es donde dudas), ¿Y si…? (16 hipotéticos) |
+| Tu historia | Tu vida en escenas (inspirada en la entrevista de historia de vida de McAdams), Frases incompletas, La subasta de la vida |
+
+- El progreso se guarda solo: puedes dejar una prueba a medias y seguir otro día. Atajos de teclado (1-7, Intro, flechas).
+- Las respuestas abiertas (¿Y si…?, escenas, frases) se guardan también en tu **diario** y se analizan como cualquier relato.
+- **Experimentos del oráculo**: la IA revisa perfil, pruebas y relatos, elige 2-4 hipótesis sobre ti de las que está
+  poco segura y diseña un experimento con escenarios, afirmaciones (algunas inversas) y preguntas abiertas. Al terminarlo
+  te da un veredicto por hipótesis: confirmada, matizada o refutada.
+- Los resultados entran en el **perfil** (ancla de los cinco grandes, apego y valores, y una sección nueva de
+  discrepancias entre pruebas y relatos), en el **simulador** (riesgo, paciencia, confianza… para predecir cómo decidirías)
+  y en las **preguntas** que fabrica la IA.
+- Avisos de calidad (respuestas demasiado rápidas o todas iguales) y, si el bienestar o el estrés salen preocupantes, una
+  recomendación tranquila de hablar con un profesional. Nada de esto es un diagnóstico.
+- Cada resultado puede marcarse como *solo para mí*: no se envía a la IA ni cuenta para el perfil.
+
+Los cuestionarios son de dominio público o de uso libre no comercial (la fuente aparece en cada prueba); las
+traducciones al castellano son propias. Las puntuaciones 0-100 son posición en la escala de respuesta, no percentiles.
 
 ## Seguridad
 
@@ -188,8 +218,9 @@ backend/app
   models.py          esquema (columnas cifradas)
   ai/                prompts, esquemas JSON, cliente Claude (structured outputs) y modo demo
   transcribe.py      faster-whisper local
-  routers/           auth, entries, audio, questions, profile, scenarios, missions, system
+  psico/             catálogo de pruebas (defs.py, ipip.py), puntuación local (scoring.py) y contexto para la IA
+  routers/           auth, entries, audio, questions, profile, scenarios, missions, pruebas, system
 frontend/src
-  pages/             Panel, Escribir, Diario, Perfil, Simulador, Misiones, Línea de vida, Ajustes
-  components/        Astrolabio, gráficos SVG, grabadora
+  pages/             Panel, Escribir, Pruebas, Diario, Perfil, Simulador, Misiones, Línea de vida, Ajustes
+  components/        Astrolabio, gráficos SVG, grabadora, juegos (globo, Stroop, dígitos) y gráficos de pruebas
 ```

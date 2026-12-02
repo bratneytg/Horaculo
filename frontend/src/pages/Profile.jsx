@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowRight, Eye, RefreshCw, Swords } from "lucide-react";
+import { AlertTriangle, ArrowRight, Eye, FlaskConical, RefreshCw, Swords } from "lucide-react";
 import { api } from "../api.js";
 import { useApp } from "../App.jsx";
 import { Balance, Constellation, Evolution, LifeRose, Radar, ScoreBars } from "../components/charts.jsx";
+import { TestIcon } from "../components/testviz.jsx";
 import { CATEGORIES, MID, NEG, POS, fmtDate } from "../lib.js";
 import { DemoBadge, Empty, Spinner, useJobRunner, useToast } from "../ui.jsx";
 
@@ -16,13 +17,15 @@ export default function Profile() {
   const { ai } = useApp();
   const [data, setData] = useState(null);
   const [history, setHistory] = useState([]);
+  const [ficha, setFicha] = useState([]);
   const toast = useToast();
   const job = useJobRunner();
 
   const load = useCallback(async () => {
-    const [p, h] = await Promise.all([api.get("/api/profile"), api.get("/api/profile/history")]);
+    const [p, h, f] = await Promise.all([api.get("/api/profile"), api.get("/api/profile/history"), api.get("/api/pruebas/ficha").catch(() => ({ items: [] }))]);
     setData(p);
     setHistory(h);
+    setFicha(f.items);
     return p;
   }, []);
 
@@ -67,11 +70,12 @@ export default function Profile() {
           action={
             <div className="row">
               <Link className="btn" to="/escribir">Escribir más</Link>
+              <Link className="btn" to="/pruebas">Hacer pruebas</Link>
               <button className="btn btn-primary" onClick={regenerate} disabled={!ai?.enabled}>Consultar al oráculo</button>
             </div>
           }
         >
-          Necesitas al menos 3 relatos que no sean privados. Con 15 o 20, repartidos entre varias áreas, el retrato empieza a ser fiable.
+          Necesitas al menos 3 relatos o pruebas que no sean privados. Con 15 o 20 relatos repartidos entre varias áreas y unas cuantas pruebas, el retrato empieza a ser fiable.
         </Empty>
       </div>
     );
@@ -79,6 +83,9 @@ export default function Profile() {
 
   const meta = data.meta;
   const prev = history.length > 1 ? history[history.length - 2].big_five : null;
+  const b5test = ficha.find((f) => f.instrument === "bigfive")?.data;
+  const measured = b5test ? Object.fromEntries(b5test.domains.map((d) => [d.key, d.pct])) : null;
+  const apegoTest = ficha.find((f) => f.instrument === "apego");
 
   return (
     <div className="page">
@@ -133,7 +140,7 @@ export default function Profile() {
           <div className="section-title">
             <div><h2>Los cinco grandes</h2><p>50 es la media de la población. Pasa el ratón por cada punto para ver la evidencia.</p></div>
           </div>
-          <Radar data={p.big_five} previous={prev} />
+          <Radar data={p.big_five} previous={measured ? null : prev} measured={measured} />
         </div>
         <div className="plate">
           <div className="section-title">
@@ -167,6 +174,39 @@ export default function Profile() {
           <div><h2>Constelación</h2><p>Cómo se alimentan y se frenan entre sí las piezas de tu personalidad</p></div>
         </div>
         <Constellation profile={p} />
+      </section>
+
+      <section className="plate stack">
+        <div className="section-title">
+          <div><h2 className="row"><FlaskConical size={20} /> Lo que dicen las pruebas</h2><p>Cómo te ves en los cuestionarios y juegos frente a cómo te cuentas en tus relatos</p></div>
+          <Link className="btn btn-sm" to="/pruebas">{ficha.length ? "Más pruebas" : "Hacer pruebas"}</Link>
+        </div>
+        {p.test_discrepancies?.length > 0 && (
+          <div className="stack-sm">
+            {p.test_discrepancies.map((t, i) => (
+              <div key={i} className="mirror">
+                <div><span>{t.test} dice</span>{t.measured}</div>
+                <div><span>Tus relatos muestran</span>{t.observed}</div>
+                <div className="interp">{t.reading}</div>
+              </div>
+            ))}
+          </div>
+        )}
+        {ficha.length > 0 ? (
+          <div className="ficha">
+            {ficha.map((f) => (
+              <Link key={f.instrument} to={`/pruebas/resultado/${f.id}`} className="ficha-card">
+                <span className="row small" style={{ gap: 8 }}><TestIcon name={f.icon} size={16} /> {f.name}</span>
+                <p className="small" style={{ margin: 0 }}>{f.headline}</p>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="muted small" style={{ margin: 0 }}>Aún no has hecho ninguna prueba. Con ellas el oráculo puede contrastar lo que cuentas con lo que mides.</p>
+        )}
+        {ficha.length > 0 && meta && ficha.some((f) => new Date(f.completed_at) > new Date(meta.created_at)) && (
+          <p className="small brass" style={{ margin: 0 }}>Has hecho pruebas después de este perfil: vuelve a consultar al oráculo para que las tenga en cuenta.</p>
+        )}
       </section>
 
       {p.patterns.length > 0 && (
@@ -250,7 +290,8 @@ export default function Profile() {
         </div>
         <div className="plate stack-sm">
           <h3>Cómo te vinculas</h3>
-          <div className="row"><span className="tag">Apego: {ATTACH[p.attachment_style.tendency]}</span><span className="tag">confianza {p.attachment_style.confidence}</span></div>
+          <div className="row"><span className="tag">Apego: {ATTACH[p.attachment_style.tendency]}</span><span className="tag">confianza {p.attachment_style.confidence}</span>
+            {apegoTest && <Link className="tag tag-dot" style={{ textDecoration: "none" }} to={`/pruebas/resultado/${apegoTest.id}`}>Test: {{ seguro: "Seguro", preocupado: "Ansioso", evitativo: "Evitativo", temeroso: "Temeroso" }[apegoTest.data?.style] || "ver"}</Link>}</div>
           <p className="small muted">{p.attachment_style.detail}</p>
           <p className="small">{p.relationships_pattern}</p>
         </div>

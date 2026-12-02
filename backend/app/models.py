@@ -201,6 +201,36 @@ class AIUsage(Base):
     mock: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class CustomTest(Base):
+    """Experimento diseñado por la IA para poner a prueba sus hipótesis sobre el usuario."""
+    __tablename__ = "custom_tests"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    model: Mapped[str] = mapped_column(String(64))
+    focus: Mapped[str | None] = mapped_column(EncryptedText("custom_tests.focus"), nullable=True)
+    definition: Mapped[dict] = mapped_column(EncryptedJSON("custom_tests.definition"))
+
+
+class TestSession(Base):
+    """Una pasada por una prueba: en curso (respuestas parciales) o terminada (con resultado)."""
+    __tablename__ = "test_sessions"
+    __test__ = False  # que pytest no la confunda con una clase de tests
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    instrument: Mapped[str] = mapped_column(String(40), index=True)
+    custom_id: Mapped[int | None] = mapped_column(ForeignKey("custom_tests.id", ondelete="CASCADE"), nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="in_progress", index=True)  # in_progress | done
+    private: Mapped[bool] = mapped_column(Boolean, default=False)  # nunca se envía a la IA
+    answers: Mapped[dict] = mapped_column(EncryptedJSON("tests.answers"))
+    result: Mapped[dict | None] = mapped_column(EncryptedJSON("tests.result"), nullable=True)
+    reading: Mapped[dict | None] = mapped_column(EncryptedJSON("tests.reading"), nullable=True)
+    reading_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    entry_ids: Mapped[list | None] = mapped_column(EncryptedJSON("tests.entry_ids"), nullable=True)
+    xp: Mapped[int] = mapped_column(Integer, default=0)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+
+
 class Device(Base):
     """Móvil vinculado: guarda la clave pública cuya privada vive en el chip seguro del teléfono
     y solo se puede usar tras verificar la huella."""

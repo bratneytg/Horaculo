@@ -188,3 +188,55 @@ SCENARIO = obj({
     "blind_spot_warning": s("Lo que la persona probablemente no está viendo en esta situación"),
     "questions_to_reflect": arr(s("pregunta")),
 })
+
+TEST_READING = obj({
+    "summary": s("2-3 párrafos: qué significan estos resultados para ESTA persona, cruzándolos con sus relatos, su perfil y sus otras pruebas. "
+                 "No repitas las cifras: interprétalas"),
+    "confirms": arr(obj({
+        "point": s("Lo que la prueba confirma de lo que ya se sabía"),
+        "evidence": s("Relato, prueba o dato del perfil que lo respalda (cita #id de entrada si aplica)"),
+    }), "0-5 coincidencias"),
+    "contradicts": arr(obj({
+        "point": s("Discrepancia entre la prueba y lo que la persona cuenta o hace"),
+        "evidence": s("Hechos de los relatos o de otras pruebas (cita #id)"),
+        "reading": s("Lectura honesta de la discrepancia: autoengaño, deseabilidad social, cambio reciente, contexto, error de medida…"),
+    }), "0-5 discrepancias; son lo más valioso"),
+    "implications": arr(s("Consecuencia concreta en su vida, sus relaciones o sus decisiones"), "3-6"),
+    "hypotheses": arr(obj({
+        "key": s("Clave de la hipótesis del experimento (h1, h2…)"),
+        "verdict": e(["confirmada", "matizada", "refutada", "sin_datos"]),
+        "evidence": s("Respuestas y hechos que llevan a ese veredicto"),
+    }), "Solo si la prueba es un experimento con hipótesis; si no, lista vacía"),
+    "follow_up_questions": arr(obj({
+        "text": s("Pregunta en segunda persona que pida contar una escena concreta para aclarar lo más dudoso"),
+        "rationale": s("Qué se busca averiguar"),
+        "depth": e(DEPTHS),
+        "category": CAT,
+    }), "1-3 preguntas"),
+    "risk_note": s("Si hay señales de riesgo serio, explícalo y recomienda ayuda profesional; si no, cadena vacía"),
+})
+
+CUSTOM_TEST = obj({
+    "title": s("Nombre corto y sugerente del experimento (máx. 6 palabras)"),
+    "intro": s("Qué vas a explorar, en 1-2 frases, sin revelar las hipótesis de forma que sesgue las respuestas"),
+    "hypotheses": arr(obj({
+        "key": s("h1, h2, h3…"),
+        "statement": s("Hipótesis sobre la persona formulada como afirmación comprobable"),
+        "why": s("Por qué la planteas: datos concretos del perfil, de las pruebas o de los relatos (cita #id)"),
+    }), "2-4 hipótesis"),
+    "items": arr(obj({
+        "type": e(["likert", "choice", "text"]),
+        "text": s("Enunciado en segunda persona. En choice, un escenario concreto y realista; en likert, una afirmación en primera persona"),
+        "hypothesis": s("Clave de la hipótesis que pone a prueba"),
+        "reverse": b("Solo likert: true si estar de acuerdo va EN CONTRA de la hipótesis; si no, false"),
+        "options": arr(s("Opción de respuesta, en primera persona"), "Solo choice: 3-5 opciones que discriminen; para likert y text, lista vacía"),
+    }), "10-16 ítems mezclados: escenarios con opciones, afirmaciones likert (algunas inversas) y 1-3 preguntas abiertas"),
+})
+
+PROFILE["properties"]["test_discrepancies"] = arr(obj({
+    "test": s("Nombre de la prueba"),
+    "measured": s("Lo que dice la prueba"),
+    "observed": s("Lo que muestran los relatos o la conducta"),
+    "reading": s("Interpretación honesta de la diferencia"),
+}), "Diferencias entre resultados de pruebas y relatos. Lista vacía si no hay pruebas o no hay diferencias")
+PROFILE["required"].append("test_discrepancies")

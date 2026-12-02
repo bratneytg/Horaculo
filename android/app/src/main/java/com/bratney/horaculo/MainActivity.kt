@@ -245,7 +245,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun promptUnlock() {
-        biometric("Desbloquear Horaculo", onSuccess = { unlock() }, onFail = { /* sigue bloqueado */ })
+        biometric("Desbloquear Horaculo", onSuccess = { unlock() }, onFail = { _, _ -> /* sigue bloqueado */ })
     }
 
     private fun biometric(title: String, onSuccess: () -> Unit, onFail: (String, Boolean) -> Unit) {

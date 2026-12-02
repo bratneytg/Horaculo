@@ -289,6 +289,36 @@ modo() {
   if [ "$1" = "publico" ]; then ok "Horaculo abierto a internet: https://$(fqdn)"; else ok "Horaculo solo dentro de tu red de Tailscale: https://$(fqdn)"; fi
 }
 
+# Comprueba, paso a paso, todo el camino desde internet hasta la app y dice dónde se corta.
+diagnostico_red() {
+  local puerto; puerto="$(env_leer .env HORACULO_PORT)"; puerto="${puerto:-8740}"
+  if curl -fsS -m 5 "http://127.0.0.1:${puerto}/api/health" >/dev/null 2>&1; then ok "La app responde en el servidor (127.0.0.1:${puerto})."
+  else alerta "La app no responde en 127.0.0.1:${puerto}. Mira: docker compose logs --tail 30 horaculo"; return; fi
+
+  if [ ! -f .env.tailscale ]; then aviso "Sin dirección propia todavía (bash scripts/servidor.sh publicar)."; return; fi
+  if [ "$(docker inspect -f '{{.State.Running}}' horaculo-tailscale 2>/dev/null)" != true ]; then
+    alerta "El contenedor de Tailscale no está encendido. Prueba: bash scripts/servidor.sh publicar"; return
+  fi
+  local d; d="$(fqdn)"
+  if [ -z "$d" ]; then alerta "El nodo de Tailscale no está conectado. Mira: docker logs --tail 30 horaculo-tailscale"; return; fi
+  ok "Nodo de Tailscale conectado: ${d}"
+
+  if docker exec horaculo-tailscale wget -qO- -T 5 http://horaculo-app:8000/api/health >/dev/null 2>&1; then ok "Tailscale llega a la app."
+  else alerta "El contenedor de Tailscale no llega a la app (http://horaculo-app:8000). Haz: git pull && bash scripts/servidor.sh publicar"; fi
+
+  local funnel; funnel="$(ts funnel status 2>&1 || true)"
+  if echo "$funnel" | grep -qi 'funnel on'; then ok "Funnel activo: abierto a internet."
+  elif grep -q '^HORACULO_TS_MODO=privado' .env; then ok "Modo privado: solo tus dispositivos con Tailscale."
+  else alerta "Funnel no está activo en el nodo. Salida: $(echo "$funnel" | head -3 | tr '\n' ' ')"; fi
+
+  if curl -fsS -m 10 "https://dns.google/resolve?name=${d}&type=A" 2>/dev/null | grep -q '"Answer"'; then ok "La dirección ya existe en el DNS público."
+  else aviso "La dirección aún no aparece en el DNS público. Tras publicar puede tardar hasta 10 minutos (a veces más)."; fi
+
+  local codigo; codigo="$(curl -sS -m 15 -o /dev/null -w '%{http_code}' "https://${d}/api/health" 2>/dev/null || echo 000)"
+  if [ "$codigo" = 200 ]; then ok "https://${d} responde (HTTPS correcto)."
+  else aviso "https://${d} devuelve ${codigo} desde el propio servidor (000 = no conecta todavía)."; fi
+}
+
 direccion() {
   local d; d="$(fqdn)"
   if [ -n "$d" ]; then echo "https://${d}"; else aviso "Aún no tiene dirección propia: bash scripts/servidor.sh publicar"; fi
@@ -305,14 +335,7 @@ estado() {
   [ -f "$FALLIDA" ] && alerta "La versión $(cut -c1-7 "$FALLIDA") no arrancó y se descartó. Mira ${LOG}"
   local s; s="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' horaculo 2>/dev/null || echo 'no existe')"
   if [ "$s" = healthy ]; then ok "App: funcionando."; else alerta "App: ${s}. Mira: docker compose logs --tail 30 horaculo"; fi
-  if [ -f .env.tailscale ]; then
-    local d; d="$(fqdn)"
-    if [ -n "$d" ]; then
-      ok "Dirección: https://${d} ($(grep -q '^HORACULO_TS_MODO=privado' .env && echo 'solo Tailscale' || echo 'abierta a internet'))"
-    else alerta "El nodo de Tailscale no responde. Mira: docker logs --tail 30 horaculo-tailscale"; fi
-  else
-    aviso "Sin dirección propia todavía (bash scripts/servidor.sh publicar)."
-  fi
+  diagnostico_red
   [ -f "$LOG" ] && echo "Última actualización: $(grep -E 'Listo|ALERTA' "$LOG" | tail -1)"
   echo
   compose ps --format 'table {{.Service}}\t{{.State}}\t{{.Status}}' 2>/dev/null || true

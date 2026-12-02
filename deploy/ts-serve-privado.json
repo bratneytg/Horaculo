@@ -1,7 +1,7 @@
 {
   "TCP": { "443": { "HTTPS": true } },
   "Web": {
-    "${TS_CERT_DOMAIN}:443": { "Handlers": { "/": { "Proxy": "http://horaculo:8000" } } }
+    "${TS_CERT_DOMAIN}:443": { "Handlers": { "/": { "Proxy": "http://horaculo-app:8000" } } }
   },
   "AllowFunnel": { "${TS_CERT_DOMAIN}:443": false }
 }

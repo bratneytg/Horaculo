@@ -72,8 +72,15 @@ def _run(job_id: str, fn: Callable[..., Any], kwargs: dict) -> None:
 
 def _public_error(exc: Exception) -> str:
     name = type(exc).__name__
+    msg = str(getattr(exc, "message", "") or exc).lower()
     if "Authentication" in name:
-        return "La API key de Anthropic no es válida."
+        return "La API key de Anthropic no es válida. Pruébala o cámbiala en el servidor con: bash scripts/servidor.sh ia cambiar"
+    if "PermissionDenied" in name:
+        return "Tu API key no tiene permiso para este modelo. Revisa con: bash scripts/servidor.sh ia"
+    if "NotFound" in name:
+        return "El modelo configurado no está disponible para tu API key. Revisa con: bash scripts/servidor.sh ia"
+    if "credit" in msg or "billing" in msg or "balance" in msg:
+        return "Tu cuenta de Anthropic no tiene saldo. Añádelo en console.anthropic.com (Plans & Billing)."
     if "RateLimit" in name:
         return "Límite de uso de la API alcanzado. Inténtalo en un rato."
     if "Overloaded" in name or "InternalServer" in name or "APIStatus" in name:

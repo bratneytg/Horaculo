@@ -85,5 +85,7 @@ def get_settings() -> Settings:
     if not os.environ.get("ANTHROPIC_API_KEY") and s.anthropic_api_key is None:
         key_file = os.environ.get("ANTHROPIC_API_KEY_FILE")
         if key_file and Path(key_file).exists():
-            s.anthropic_api_key = Path(key_file).read_text().strip() or None
+            s.anthropic_api_key = "".join(Path(key_file).read_text().split()) or None
+    if s.anthropic_api_key:
+        s.anthropic_api_key = "".join(s.anthropic_api_key.split()) or None
     return s

@@ -54,7 +54,19 @@ function About({ about, reload }) {
 }
 
 function AiStatus({ ai }) {
+  const [test, setTest] = useState(null);
+  const [testing, setTesting] = useState(false);
   if (!ai) return null;
+  const probar = async () => {
+    setTesting(true);
+    try {
+      setTest(await api.post("/api/ai/test"));
+    } catch (e) {
+      setTest({ ok: false, message: e.message });
+    } finally {
+      setTesting(false);
+    }
+  };
   return (
     <section className="plate stack">
       <div className="row-between"><h2>Inteligencia artificial</h2>{ai.mock && <span className="badge-demo">Modo demo</span>}</div>
@@ -67,6 +79,27 @@ function AiStatus({ ai }) {
         <dt>Audios</dt><dd>{ai.keep_audio ? "Se guardan cifrados" : "Se borran tras transcribir"}</dd>
         <dt>Uso este mes</dt><dd>{fmtNum(ai.month.calls)} llamadas, {fmtNum(ai.month.input_tokens + ai.month.output_tokens)} tokens, unos {ai.month.cost_usd.toFixed(2)} $</dd>
       </dl>
+      {ai.enabled && (
+        <div className="stack-sm">
+          <button className="btn btn-sm" style={{ justifySelf: "start" }} onClick={probar} disabled={testing}>
+            {testing ? "Probando…" : "Probar conexión con Claude"}
+          </button>
+          {test && (
+            <div className={"banner " + (test.ok ? "" : "banner-risk")}>
+              <div className="small">
+                <b>{test.message}</b>
+                {test.key_hint && <div className="faint xs">Clave en uso: {test.key_hint}</div>}
+                {test.checks?.map((c) => (
+                  <div key={c.model} className="xs" style={{ color: c.ok ? "var(--pos)" : "var(--neg)" }}>
+                    {c.model}: {c.ok ? "disponible" : c.error}
+                  </div>
+                ))}
+                {!test.ok && <div className="xs muted" style={{ marginTop: 6 }}>Para cambiarla, en el servidor: <code>bash scripts/servidor.sh ia cambiar</code></div>}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <p className="hint" style={{ margin: 0 }}>
         Lo que no marcas como privado se envía a la API de Anthropic para analizarlo. El audio nunca sale de tu servidor:
         solo viaja el texto transcrito. Los modelos se cambian en el fichero .env del servidor.

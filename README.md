@@ -121,6 +121,11 @@ Si EConsultor y Bicho ya van detrás de nginx, usa `deploy/nginx-horaculo.conf` 
 
 Para probar la interfaz sin gastar API: `HORACULO_AI_MOCK=true` en `.env` (verás "Modo demo").
 
+**Si la app dice que la clave de Claude no es válida**: `bash scripts/servidor.sh ia` la prueba contra Anthropic
+y te dice qué pasa (clave cortada, token de suscripción en vez de clave de API, modelo no disponible o sin
+saldo). `bash scripts/servidor.sh ia cambiar` pone otra, probándola antes; si encuentra la de EConsultor en
+el mismo servidor, te ofrece usar esa. En la web: **Ajustes → Probar conexión con Claude**.
+
 ## App Android con huella
 
 La app abre tu Horaculo y te deja entrar con la huella en lugar de contraseña + 2FA.

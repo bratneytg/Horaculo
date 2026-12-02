@@ -9,6 +9,7 @@
 #   bash scripts/servidor.sh actualizar        Descarga cambios de GitHub y reconstruye si los hay
 #   bash scripts/servidor.sh actualizaciones   Programa `actualizar` cada 10 minutos (cron); "off" para quitarlo
 #   bash scripts/servidor.sh estado            Resumen corto, para pegarlo en el chat
+#   bash scripts/servidor.sh ia [cambiar]      Prueba la clave de Claude (Anthropic) o pone otra, probándola antes
 #
 # Horaculo usa su PROPIO nodo de Tailscale (contenedor "horaculo-tailscale", nombre horaculo.<red>.ts.net)
 # con su propio puerto 443. No toca la configuración de Tailscale del servidor ni los puertos de Funnel
@@ -57,6 +58,99 @@ esperar_sana() {
     sleep 5
   done
   return 1
+}
+
+env_leer() { grep "^$2=" "$1" 2>/dev/null | head -1 | cut -d= -f2- || true; }
+
+# ───────── IA (clave de Anthropic) ─────────
+# Prueba la clave con una petición mínima (16 tokens) al modelo indicado.
+ia_probar() {
+  local clave="$1" modelo="$2" cab cuerpo codigo msg
+  case "$clave" in
+    sk-ant-oat*) alerta "Esa clave es un token de suscripción (Claude Pro / Claude Code), no una clave de API. Crea una en https://console.anthropic.com → API keys."; return 1 ;;
+  esac
+  cab="$(mktemp)"; cuerpo="$(mktemp)"
+  ( umask 077; printf 'x-api-key: %s\n' "$clave" > "$cab" )   # la clave no aparece en la lista de procesos
+  codigo="$(curl -sS -m 40 -o "$cuerpo" -w '%{http_code}' https://api.anthropic.com/v1/messages \
+    -H "@${cab}" -H 'anthropic-version: 2023-06-01' -H 'content-type: application/json' \
+    -d "{\"model\":\"${modelo}\",\"max_tokens\":16,\"messages\":[{\"role\":\"user\",\"content\":\"Responde solo: ok\"}]}" 2>/dev/null || echo 000)"
+  msg="$(sed -n 's/.*"message":"\([^"]*\)".*/\1/p' "$cuerpo" | head -1)"
+  rm -f "$cab" "$cuerpo"
+  case "$codigo" in
+    200) ok "Anthropic responde con el modelo ${modelo}."; return 0 ;;
+    401) alerta "La clave no es válida (401). Suele ser que no se copió entera. ${msg}" ;;
+    403) alerta "La clave no tiene permiso para ${modelo} (403). ${msg}" ;;
+    404) alerta "El modelo «${modelo}» no existe o no está disponible para esta clave. ${msg}" ;;
+    400) alerta "Anthropic rechazó la petición (400): ${msg}"; echo "Si habla de saldo o crédito, añade crédito en https://console.anthropic.com (Plans & Billing)." ;;
+    429) alerta "Demasiadas peticiones o límite de la cuenta (429). ${msg}" ;;
+    000) alerta "Este servidor no consigue conectar con api.anthropic.com. Revisa su conexión a internet." ;;
+    *) alerta "Anthropic respondió ${codigo}. ${msg}" ;;
+  esac
+  return 1
+}
+
+ia_probar_todos() {
+  local clave="$1" fallo=0 m
+  for m in "$(env_leer .env HORACULO_MODEL_DEEP)" "$(env_leer .env HORACULO_MODEL_FAST)"; do
+    ia_probar "$clave" "$m" || fallo=1
+  done
+  return $fallo
+}
+
+ia() {
+  [ -f .env ] || { alerta "Primero ejecuta ./scripts/install.sh"; exit 1; }
+  titulo "IA (Claude)"
+  [ -n "$(env_leer .env HORACULO_MODEL_DEEP)" ] || set_env HORACULO_MODEL_DEEP claude-opus-5-5
+  [ -n "$(env_leer .env HORACULO_MODEL_FAST)" ] || set_env HORACULO_MODEL_FAST claude-sonnet-5-5
+  local clave nueva=""
+  clave="$(sudo cat secrets/anthropic_api_key 2>/dev/null | tr -d '[:space:]' || true)"
+
+  if [ -n "$clave" ] && [ "${1:-}" != "cambiar" ]; then
+    echo "Pruebo la clave guardada (${clave:0:14}…${clave: -4}):"
+    if ia_probar_todos "$clave"; then ia_reiniciar; return; fi
+    echo
+    echo "Vamos a poner otra."
+  fi
+
+  # ¿La de EConsultor sirve? (misma cuenta de Anthropic, sin volver a pegarla)
+  local env_ec clave_ec
+  env_ec="$(find "$HOME" -maxdepth 4 -type f -name .env -ipath '*econsultor*' 2>/dev/null | head -1)"
+  clave_ec="$( [ -n "$env_ec" ] && env_leer "$env_ec" ANTHROPIC_API_KEY | tr -d '[:space:]"' || true)"
+  if [ -n "$clave_ec" ] && [ "$clave_ec" != "$clave" ]; then
+    local r=""
+    read -r -p "He encontrado la clave de Anthropic de EConsultor (${env_ec}). ¿Usar la misma? [S/n] " r
+    case "${r:-s}" in [sS]*) nueva="$clave_ec" ;; esac
+  fi
+
+  if [ -z "$nueva" ]; then
+    echo "Pega tu clave de API de Anthropic (empieza por sk-ant-api). Se crea en https://console.anthropic.com → API keys."
+    echo "No se verá al escribirla. Se guarda solo en secrets/anthropic_api_key."
+    read -r -s -p "Clave: " nueva; echo
+    nueva="$(printf '%s' "$nueva" | tr -d '[:space:]')"
+  fi
+  [ -n "$nueva" ] || { alerta "No has escrito ninguna clave."; exit 1; }
+  ia_probar_todos "$nueva" || { alerta "No he guardado la clave porque no funciona."; exit 1; }
+
+  printf '%s' "$nueva" | sudo tee secrets/anthropic_api_key >/dev/null
+  sudo chown 10001:10001 secrets/anthropic_api_key
+  sudo chmod 600 secrets/anthropic_api_key
+  ok "Clave guardada."
+  ia_reiniciar
+}
+
+ia_reiniciar() {
+  if [ "$(env_leer .env HORACULO_AI_MOCK)" = "true" ]; then
+    set_env HORACULO_AI_MOCK false
+    aviso "Estaba activado el modo demo; lo he apagado para usar la IA de verdad."
+  fi
+  echo "Reiniciando la app…"
+  compose up -d --force-recreate horaculo >/dev/null
+  esperar_sana || { alerta "La app no arranca. Mira: docker compose logs --tail 30 horaculo"; exit 1; }
+  if docker compose exec -T horaculo python -c "from app.config import get_settings as g; import sys; sys.exit(0 if g().anthropic_api_key else 1)" 2>/dev/null; then
+    ok "La app ya usa la clave. Puedes comprobarlo también en Ajustes → Probar conexión con Claude."
+  else
+    alerta "La app no ve la clave. Mira: docker compose logs --tail 30 horaculo"
+  fi
 }
 
 # ───────── actualizar ─────────
@@ -209,5 +303,6 @@ case "${1:-}" in
   privado) modo privado ;;
   direccion) direccion ;;
   estado) estado ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+  ia) ia "${2:-}" ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

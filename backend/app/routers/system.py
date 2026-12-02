@@ -169,6 +169,46 @@ def put_about(body: AboutIn, db: Session = Depends(get_db)):
     return val
 
 
+def _key_hint(key: str) -> str:
+    return f"{key[:14]}…{key[-4:]}" if len(key) > 24 else "(muy corta)"
+
+
+@router.post("/ai/test", dependencies=auth)
+def ai_test():
+    """Comprueba la API key y que los dos modelos configurados existen (sin gastar tokens)."""
+    s = get_settings()
+    if is_mock():
+        return {"ok": True, "mock": True, "message": "Modo demo: no se usa la API."}
+    key = s.anthropic_api_key or ""
+    out: dict = {"ok": False, "key_hint": _key_hint(key), "checks": []}
+    if key.startswith("sk-ant-oat"):
+        out["message"] = ("Esa clave es un token de suscripción (Claude Pro / Claude Code), no una clave de API. "
+                          "Crea una en console.anthropic.com → API keys.")
+        return out
+    import anthropic
+
+    client = anthropic.Anthropic(api_key=key, timeout=20.0, max_retries=0)
+    for model in dict.fromkeys([s.model_deep, s.model_fast]):
+        try:
+            client.models.retrieve(model)
+            out["checks"].append({"model": model, "ok": True})
+        except anthropic.AuthenticationError:
+            out["message"] = "Anthropic dice que la clave no es válida (401). Revisa que la copiaste entera o crea otra."
+            return out
+        except anthropic.PermissionDeniedError:
+            out["checks"].append({"model": model, "ok": False, "error": "sin permiso para este modelo"})
+        except anthropic.NotFoundError:
+            out["checks"].append({"model": model, "ok": False, "error": "modelo no encontrado"})
+        except anthropic.APIConnectionError:
+            out["message"] = "El servidor no consigue conectar con api.anthropic.com."
+            return out
+        except anthropic.APIStatusError as exc:
+            out["checks"].append({"model": model, "ok": False, "error": f"error {exc.status_code}"})
+    out["ok"] = all(c["ok"] for c in out["checks"])
+    out["message"] = "La clave funciona y los modelos están disponibles." if out["ok"] else "La clave funciona, pero algún modelo no está disponible."
+    return out
+
+
 @router.get("/ai/status", dependencies=auth)
 def ai_status(db: Session = Depends(get_db)):
     s = get_settings()

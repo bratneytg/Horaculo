@@ -206,6 +206,22 @@ actualizar() {
   rama="$(git rev-parse --abbrev-ref HEAD)"
   actual="$(git rev-parse HEAD)"
   remoto="$(git rev-parse "origin/${rama}")"
+  # Si el código ya está al día (p. ej. tras un `git pull` a mano) pero la app en marcha es de otra
+  # versión, se reconstruye igualmente.
+  local en_marcha
+  en_marcha="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' horaculo 2>/dev/null | sed -n 's/^HORACULO_COMMIT=//p')"
+  if [ "$actual" = "$remoto" ] && [ "$en_marcha" != "$(git rev-parse --short HEAD)" ]; then
+    echo "$(date -Is) La app en marcha (${en_marcha:-sin versión}) no es la del código ($(git rev-parse --short HEAD)): reconstruyendo"
+    if compose up -d --build && esperar_sana; then
+      [ -f .env.tailscale ] && compose up -d --force-recreate tailscale >/dev/null 2>&1 || true
+      anotar_actualizacion ok "$(git log -1 --format='%s')"
+      echo "$(date -Is) Listo: $(git log -1 --format='%h %s')"
+    else
+      anotar_actualizacion error "La versión $(git rev-parse --short HEAD) no arranca. Mira: docker compose logs horaculo"
+      echo "$(date -Is) [ALERTA] La versión $(git rev-parse --short HEAD) no arranca. Mira: docker compose logs horaculo"
+    fi
+    return 0
+  fi
   if [ "$actual" = "$remoto" ]; then
     # una vez por hora se anota que todo sigue al día (para el panel)
     if [ ! -f estado/actualizacion.json ] || [ -n "$(find estado/actualizacion.json -mmin +60 2>/dev/null)" ]; then

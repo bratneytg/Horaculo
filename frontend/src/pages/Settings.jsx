@@ -279,8 +279,8 @@ function PasswordModal({ onClose }) {
       <div className="stack">
         <label className="field">Contraseña actual<input type="password" className="input" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} autoComplete="current-password" /></label>
         <label className="field">Contraseña nueva<input type="password" className="input" value={f.new} onChange={(e) => setF({ ...f, new: e.target.value })} autoComplete="new-password" /></label>
-        <span className="hint">Mínimo 16 caracteres, con mayúsculas, minúsculas y algún número o símbolo.</span>
-        <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={save} disabled={!f.current || f.new.length < 16}>Cambiar contraseña</button></div>
+        <span className="hint">Mínimo 12 caracteres, con mayúsculas, minúsculas y algún número o símbolo.</span>
+        <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={save} disabled={!f.current || f.new.length < 12}>Cambiar contraseña</button></div>
       </div>
     </Modal>
   );

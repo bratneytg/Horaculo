@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api } from "../api.js";
 import { Sigil } from "../ui.jsx";
 
-const MIN = 16;
+const MIN = 12;
 
 function strength(pw) {
   const issues = [];

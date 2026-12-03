@@ -31,7 +31,7 @@ Lo que protege la app:
 - **Cifrado en reposo** de todo el contenido personal (relatos, análisis, perfiles, simulaciones, misiones,
   transcripciones y audios) con AES-256-GCM. La clave maestra vive en `secrets/`, **fuera** de la carpeta de
   datos: una copia de `data/` o de las copias de seguridad sin la clave es ilegible.
-- **Acceso de un solo usuario**: contraseña de 16 caracteres o más (guardada con argon2id) o **huella** desde la
+- **Acceso de un solo usuario**: contraseña de 12 caracteres o más (guardada con argon2id) o **huella** desde la
   app Android (clave en el chip seguro del móvil).
 - **Instalación protegida por token**: nadie puede "reclamar" tu instancia antes que tú.
 - **Límite de intentos**: 5 fallos por IP en 15 min o 20 en total por hora bloquean el login.
@@ -92,7 +92,7 @@ clave de ese equipo en el panel de Tailscale.
 El cifrado llega hasta tu servidor: los relés de Tailscale reenvían el tráfico pero no pueden leerlo.
 
 **Estar en internet** significa que cualquiera puede llegar a la pantalla de login (los bots la encontrarán,
-porque los certificados son públicos). Lo que les frena: contraseña de 16+ caracteres con argon2id y
+porque los certificados son públicos). Lo que les frena: contraseña de 12+ caracteres con argon2id y
 límite de intentos por IP y global; el login con huella tiene su propio contador para que los bots no te
 puedan bloquear la app. Como no hay segundo factor, **usa una contraseña que no uses en ningún otro sitio**.
 
@@ -113,7 +113,7 @@ Si EConsultor y Bicho ya van detrás de nginx, usa `deploy/nginx-horaculo.conf` 
 ### Primer uso
 
 1. Abre la URL y pega el **token de instalación**: `sudo cat secrets/setup_token`.
-2. Crea tu contraseña (16 caracteres o más; una frase sirve).
+2. Crea tu contraseña (12 caracteres o más; una frase sirve).
 3. Guárdala en tu gestor de contraseñas.
 4. En **Ajustes → Sobre ti** cuenta tu situación en pocas líneas: el oráculo la usa como contexto.
 5. Empieza por las preguntas del oráculo. Con 3 relatos puedes generar un primer perfil; con 15-20 repartidos

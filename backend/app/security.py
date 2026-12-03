@@ -19,7 +19,7 @@ from .models import AuthEvent, AuthSession, User, now
 _ph = PasswordHasher(time_cost=3, memory_cost=64 * 1024, parallelism=2)
 _DUMMY_HASH = _ph.hash("horaculo-dummy-password")
 
-MIN_PASSWORD_LEN = 16           # sin 2FA, la contraseña es la única barrera desde internet
+MIN_PASSWORD_LEN = 12
 MAX_FAILS_PER_IP = 5           # contraseña: fallos por IP en 15 minutos
 MAX_FAILS_GLOBAL = 60          # contraseña: fallos totales en 1 hora (frena ataques repartidos)
 MAX_FAILS_PER_DEVICE = 10      # huella: fallos por móvil en 15 minutos (independiente de la contraseña)

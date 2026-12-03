@@ -43,8 +43,8 @@ def test_login_flow_and_rate_limit(authed):
 
 
 def test_short_password_rejected(client):
-    r = client.post("/api/auth/setup", json={"setup_token": SETUP_TOKEN, "password": "Corta-Pero-12"})
-    assert r.status_code == 400 and "16" in r.text
+    r = client.post("/api/auth/setup", json={"setup_token": SETUP_TOKEN, "password": "Corta-1"})
+    assert r.status_code == 400 and "12" in r.text
 
 
 def test_full_flow(authed, tmp_path):

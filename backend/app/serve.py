@@ -24,7 +24,8 @@ class _Server(uvicorn.Server):
 
 
 async def main() -> None:
-    host = os.environ.get("HORACULO_HOST", "0.0.0.0")
+    # Ojo: HORACULO_HOST es el nombre para Caddy (.env), no la dirección donde escuchar.
+    host = os.environ.get("HORACULO_LISTEN", "0.0.0.0")
     common = dict(host=host, server_header=False,
                   access_log=False, log_level="info")
     app = _Server(uvicorn.Config("app.main:app", port=int(os.environ.get("HORACULO_APP_PORT", "8000")),

@@ -152,22 +152,11 @@ ia() {
     echo "Vamos a poner otra."
   fi
 
-  # ¿La de EConsultor sirve? (misma cuenta de Anthropic, sin volver a pegarla)
-  local env_ec clave_ec
-  env_ec="$(find "$HOME" -maxdepth 4 -type f -name .env -ipath '*econsultor*' 2>/dev/null | head -1)"
-  clave_ec="$( [ -n "$env_ec" ] && env_leer "$env_ec" ANTHROPIC_API_KEY | tr -d '[:space:]"' || true)"
-  if [ -n "$clave_ec" ] && [ "$clave_ec" != "$clave" ]; then
-    local r=""
-    read -r -p "He encontrado la clave de Anthropic de EConsultor (${env_ec}). ¿Usar la misma? [S/n] " r
-    case "${r:-s}" in [sS]*) nueva="$clave_ec" ;; esac
-  fi
+  echo "Pega tu clave de API de Anthropic (empieza por sk-ant-api). Se crea en https://console.anthropic.com → API keys."
+  echo "No se verá al escribirla. Se guarda solo en secrets/anthropic_api_key."
+  read -r -s -p "Clave: " nueva; echo
+  nueva="$(printf '%s' "$nueva" | tr -d '[:space:]')"
 
-  if [ -z "$nueva" ]; then
-    echo "Pega tu clave de API de Anthropic (empieza por sk-ant-api). Se crea en https://console.anthropic.com → API keys."
-    echo "No se verá al escribirla. Se guarda solo en secrets/anthropic_api_key."
-    read -r -s -p "Clave: " nueva; echo
-    nueva="$(printf '%s' "$nueva" | tr -d '[:space:]')"
-  fi
   [ -n "$nueva" ] || { alerta "No has escrito ninguna clave."; exit 1; }
   ia_probar_todos "$nueva" || { alerta "No he guardado la clave porque no funciona."; exit 1; }
 

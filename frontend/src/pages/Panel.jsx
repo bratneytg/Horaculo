@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Mic, PenLine, RefreshCw, ShieldAlert, SkipForward, Sparkles } from "lucide-react";
+import { Mic, PenLine, RefreshCw, SkipForward, Sparkles } from "lucide-react";
 import { api } from "../api.js";
 import { useApp } from "../App.jsx";
 import Astrolabe from "../components/Astrolabe.jsx";
@@ -64,16 +64,6 @@ export default function Panel() {
           <Link className="btn btn-primary" to="/escribir?modo=relato"><PenLine size={16} /> Escribir</Link>
         </div>
       </header>
-
-      {stats.security_alerts > 0 && (
-        <div className="banner banner-risk">
-          <ShieldAlert size={18} color="#E5625E" />
-          <span>
-            <b>Alerta de seguridad:</b> en los últimos 7 días alguien escribió tu contraseña correcta y le frenó el 2FA.
-            Si no fuiste tú, <Link to="/ajustes">cambia la contraseña</Link> ahora.
-          </span>
-        </div>
-      )}
 
       {ai && !ai.enabled && (
         <div className="banner banner-warn">

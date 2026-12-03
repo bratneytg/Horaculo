@@ -57,11 +57,11 @@ export async function fingerprintLogin() {
 }
 
 // Activar la huella: la app genera la clave en el chip seguro y el servidor guarda la pública
-export async function enrollFingerprint(code) {
+export async function enrollFingerprint(password) {
   const k = parse(B.createKey());
   if (!k.ok) throw new ApiError(400, k.error || "No se pudo crear la clave en el móvil.");
   try {
-    const { device_id } = await api.post("/api/devices", { name: B.deviceName(), public_key: k.publicKey, code });
+    const { device_id } = await api.post("/api/devices", { name: B.deviceName(), public_key: k.publicKey, password });
     B.saveDevice(device_id);
     return device_id;
   } catch (e) {

@@ -1,6 +1,6 @@
 import sqlite3
 
-from conftest import PASSWORD, SETUP_TOKEN, current_code, next_code, wait_job
+from conftest import PASSWORD, SETUP_TOKEN, wait_job
 
 
 def test_status_and_setup_requires_token(client):
@@ -33,28 +33,18 @@ def test_security_headers(client):
 def test_login_flow_and_rate_limit(authed):
     authed.post("/api/auth/logout")
     assert authed.get("/api/stats").status_code == 401
-    # contraseña mala
+    assert authed.post("/api/auth/login", json={"password": PASSWORD}).status_code == 200
+    assert authed.get("/api/stats").status_code == 200
+    authed.post("/api/auth/logout")
     for _ in range(5):
-        r = authed.post("/api/auth/login", json={"password": "Incorrecta-Pass-1", "code": "000000"})
-        assert r.status_code == 401
-    r = authed.post("/api/auth/login", json={"password": PASSWORD, "code": next_code(authed.secret)})
+        assert authed.post("/api/auth/login", json={"password": "Incorrecta-Pass-12345"}).status_code == 401
+    r = authed.post("/api/auth/login", json={"password": PASSWORD})
     assert r.status_code == 429  # bloqueado tras 5 fallos
 
 
-def test_login_with_totp_and_recovery(authed):
-    authed.post("/api/auth/logout")
-    r = authed.post("/api/auth/login", json={"password": PASSWORD, "code": next_code(authed.secret)})
-    assert r.status_code == 200, r.text
-    # el mismo código no se puede reutilizar
-    authed.post("/api/auth/logout")
-    r = authed.post("/api/auth/login", json={"password": PASSWORD, "code": next_code(authed.secret)})
-    assert r.status_code == 401
-    code = authed.recovery[0]
-    r = authed.post("/api/auth/login", json={"password": PASSWORD, "code": code})
-    assert r.status_code == 200 and r.json()["used_recovery_code"]
-    authed.post("/api/auth/logout")
-    r = authed.post("/api/auth/login", json={"password": PASSWORD, "code": code})
-    assert r.status_code == 401  # un solo uso
+def test_short_password_rejected(client):
+    r = client.post("/api/auth/setup", json={"setup_token": SETUP_TOKEN, "password": "Corta-Pero-12"})
+    assert r.status_code == 400 and "16" in r.text
 
 
 def test_full_flow(authed, tmp_path):
@@ -121,29 +111,19 @@ def test_full_flow(authed, tmp_path):
     assert b"abuela" not in raw
     assert b"abuela" not in db_file.read_bytes()
 
-    # export exige 2FA
-    assert c.post("/api/export", json={"code": "000000"}).status_code == 400
-    r = c.post("/api/export", json={"code": next_code(c.secret)})
+    # exportar pide otra vez la contraseña
+    assert c.post("/api/export", json={"password": "mala"}).status_code == 400
+    r = c.post("/api/export", json={"password": PASSWORD})
     assert r.status_code == 200 and "abuela" in r.text
 
     # borrado total
-    r = c.post("/api/wipe", json={"code": "123456", "confirm": "BORRAR TODO"})
+    r = c.post("/api/wipe", json={"password": "mala", "confirm": "BORRAR TODO"})
     assert r.status_code == 400
-    reset_totp_replay()
-    r = c.post("/api/wipe", json={"code": current_code(c.secret), "confirm": "BORRAR TODO"})
+    r = c.post("/api/wipe", json={"password": PASSWORD, "confirm": "BORRAR TODO"})
     assert r.status_code == 200, r.text
     assert c.get("/api/stats").json()["entries"] == 0
 
 
-def reset_totp_replay():
-    """Simula que ha pasado tiempo: permite reutilizar la ventana TOTP actual en el test."""
-    from app.db import db_session
-    from app.models import User
-
-    with db_session() as db:
-        for u in db.query(User):
-            u.totp_last_step = 0
-        db.commit()
 
 
 def test_audio_upload_validation(authed):

@@ -2,15 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { Fingerprint } from "lucide-react";
 import { api } from "../api.js";
 import { appInfo, fingerprintLogin } from "../android.js";
-import { CodeInput, Sigil, useToast } from "../ui.jsx";
+import { Sigil } from "../ui.jsx";
 
 export default function Login({ onDone, expired }) {
   const [pw, setPw] = useState("");
-  const [code, setCode] = useState("");
-  const [useRecovery, setUseRecovery] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const toast = useToast();
+  const [fingerBusy, setFingerBusy] = useState(false); // separado: con la huella pendiente se puede usar la contraseña
   const app = appInfo();
   const [canFinger, setCanFinger] = useState(!!(app?.deviceId && app?.available));
   const [showPassword, setShowPassword] = useState(!canFinger);
@@ -18,7 +16,7 @@ export default function Login({ onDone, expired }) {
 
   const finger = async () => {
     setErr("");
-    setBusy(true);
+    setFingerBusy(true);
     try {
       await fingerprintLogin();
       onDone();
@@ -29,7 +27,7 @@ export default function Login({ onDone, expired }) {
         setShowPassword(true);
       }
     } finally {
-      setBusy(false);
+      setFingerBusy(false);
     }
   };
 
@@ -46,14 +44,10 @@ export default function Login({ onDone, expired }) {
     setErr("");
     setBusy(true);
     try {
-      const r = await api.post("/api/auth/login", { password: pw, code });
-      if (r.used_recovery_code) {
-        toast(`Has usado un código de recuperación. Te quedan ${r.recovery_codes_left}.`, "info", 8000);
-      }
+      await api.post("/api/auth/login", { password: pw });
       onDone();
     } catch (ex) {
       setErr(ex.message);
-      setCode("");
     } finally {
       setBusy(false);
     }
@@ -70,7 +64,7 @@ export default function Login({ onDone, expired }) {
           </p>
         </div>
         {canFinger && (
-          <button type="button" className="btn btn-primary btn-lg" onClick={finger} disabled={busy}>
+          <button type="button" className="btn btn-primary btn-lg" onClick={finger} disabled={fingerBusy}>
             <Fingerprint size={20} /> Entrar con huella
           </button>
         )}
@@ -85,20 +79,9 @@ export default function Login({ onDone, expired }) {
           Contraseña
           <input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" autoFocus={!canFinger} required />
         </label>
-        <label className="field">
-          {useRecovery ? "Código de recuperación" : "Código 2FA"}
-          {useRecovery ? (
-            <input className="input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="XXXXX-XXXXX" autoComplete="off" required />
-          ) : (
-            <CodeInput value={code} onChange={setCode} onRecovery={(rc) => { setUseRecovery(true); setCode(rc); }} required />
-          )}
-        </label>
         {err && <p className="error-text" role="alert">{err}</p>}
-        <button className="btn btn-primary btn-lg" disabled={busy || !pw || (!useRecovery && code.length !== 6)}>
+        <button type="submit" className="btn btn-primary btn-lg" disabled={busy || !pw}>
           {busy ? "Comprobando…" : "Entrar"}
-        </button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setUseRecovery(!useRecovery); setCode(""); }}>
-          {useRecovery ? "Usar el código de la app" : "He perdido el móvil: usar código de recuperación"}
         </button>
         </>)}
       </form>

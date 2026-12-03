@@ -90,7 +90,7 @@ class Vault:
         except Exception as exc:
             raise CryptoError("No se pudo descifrar el fichero") from exc
 
-    # --- HMAC (códigos de recuperación, tokens) -----------------------------
+    # --- HMAC (claves de búsqueda para límites de intentos) -----------------------------
     def mac(self, value: str) -> str:
         return hmac.new(self._hmac_key, value.encode(), hashlib.sha256).hexdigest()
 

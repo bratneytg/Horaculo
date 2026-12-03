@@ -3,13 +3,12 @@ import os
 import sys
 import time
 
-import pyotp
 import pytest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 SETUP_TOKEN = "token-de-prueba-123"
-PASSWORD = "Contraseña-Muy-Segura-42"
+PASSWORD = "Contraseña-Muy-Segura-2026"
 
 
 @pytest.fixture()
@@ -37,24 +36,10 @@ def client(tmp_path, monkeypatch):
     app.config.get_settings.cache_clear()
 
 
-def next_code(secret: str) -> str:
-    """Código TOTP del siguiente paso (evita la protección anti-reutilización en tests)."""
-    return pyotp.TOTP(secret).at(time.time() + 30)
-
-
-def current_code(secret: str) -> str:
-    return pyotp.TOTP(secret).now()
-
-
 @pytest.fixture()
 def authed(client):
     r = client.post("/api/auth/setup", json={"setup_token": SETUP_TOKEN, "password": PASSWORD})
     assert r.status_code == 200, r.text
-    secret = r.json()["secret"]
-    r = client.post("/api/auth/setup/confirm", json={"setup_token": SETUP_TOKEN, "code": current_code(secret)})
-    assert r.status_code == 200, r.text
-    client.secret = secret
-    client.recovery = r.json()["recovery_codes"]
     return client
 
 

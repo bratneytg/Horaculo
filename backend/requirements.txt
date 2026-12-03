@@ -5,7 +5,5 @@ pydantic-settings>=2.16,<3
 python-multipart>=0.0.32
 cryptography>=50
 argon2-cffi>=25.1
-pyotp>=2.12
-qrcode[pil]>=8.2
 anthropic>=2.16,<3
 faster-whisper>=1.2,<2

@@ -202,34 +202,3 @@ export function useTooltip() {
 export function DemoBadge() {
   return <span className="badge-demo">Modo demo: respuestas simuladas</span>;
 }
-
-/* Campo del código 2FA. Acepta pegar texto con cualquier formato ("123 456", "Código: 123456"…)
-   y, si se pega un código de recuperación (XXXXX-XXXXX), avisa con onRecovery. */
-export function CodeInput({ value, onChange, onRecovery, autoFocus, ...rest }) {
-  const digits = (t) => (t.match(/\d/g) || []).join("").slice(0, 6);
-  const onPaste = (e) => {
-    const text = (e.clipboardData || window.clipboardData)?.getData("text") || "";
-    e.preventDefault();
-    const rec = text.toUpperCase().match(/[A-Z2-9]{5}-?[A-Z2-9]{5}/);
-    if (onRecovery && rec && /[A-Z]/.test(rec[0])) {
-      onRecovery(rec[0].includes("-") ? rec[0] : rec[0].slice(0, 5) + "-" + rec[0].slice(5));
-      return;
-    }
-    const six = text.match(/(?<!\d)\d{3}\s?\d{3}(?!\d)/);
-    onChange(six ? digits(six[0]) : digits(text));
-  };
-  return (
-    <input
-      className="input code-input"
-      type="text"
-      inputMode="numeric"
-      autoComplete="one-time-code"
-      placeholder="123456"
-      value={value}
-      onChange={(e) => onChange(digits(e.target.value))}
-      onPaste={onPaste}
-      autoFocus={autoFocus}
-      {...rest}
-    />
-  );
-}

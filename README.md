@@ -22,7 +22,7 @@ Tu oráculo personal. Una app web privada que vive en tu servidor y aprende de t
 | **Simulador** | Situación + opciones + horizonte (1 mes a 5 años). Árbol de futuros, factores clave, caminos con escenarios desplegables, recomendación con primeros pasos convertibles en misiones y "profundizar desde aquí" para encadenar simulaciones. Se puede plantear por voz. |
 | **Misiones** | Tablero por hacer / en marcha / cumplidas con XP según dificultad. |
 | **Línea de vida** | El río de tu vida: relatos por etapa y cómo los vives hoy. |
-| **Ajustes** | Datos sobre ti, estado y coste de la IA, sesiones, registro de accesos, contraseña, códigos de recuperación, exportar y borrar todo. |
+| **Ajustes** | Datos sobre ti, estado y coste de la IA, sesiones, registro de accesos, contraseña, móviles con huella, exportar y borrar todo. |
 
 ## Seguridad
 
@@ -31,8 +31,8 @@ Lo que protege la app:
 - **Cifrado en reposo** de todo el contenido personal (relatos, análisis, perfiles, simulaciones, misiones,
   transcripciones y audios) con AES-256-GCM. La clave maestra vive en `secrets/`, **fuera** de la carpeta de
   datos: una copia de `data/` o de las copias de seguridad sin la clave es ilegible.
-- **Acceso de un solo usuario**: contraseña (argon2id) + **2FA obligatorio** (TOTP) + 10 códigos de recuperación
-  de un solo uso. Protección contra reutilización de códigos TOTP.
+- **Acceso de un solo usuario**: contraseña de 16 caracteres o más (guardada con argon2id) o **huella** desde la
+  app Android (clave en el chip seguro del móvil).
 - **Instalación protegida por token**: nadie puede "reclamar" tu instancia antes que tú.
 - **Límite de intentos**: 5 fallos por IP en 15 min o 20 en total por hora bloquean el login.
 - **Sesiones** en servidor con cookie `__Host-` `HttpOnly` + `Secure` + `SameSite=Strict`, caducidad por
@@ -41,7 +41,7 @@ Lo que protege la app:
   (fuentes incluidas en el build), `X-Frame-Options: DENY`, HSTS, `no-store` en la API.
 - **Contenedor endurecido**: usuario sin privilegios, sistema de ficheros de solo lectura, sin capabilities,
   `no-new-privileges`, y el puerto solo escucha en `127.0.0.1`.
-- **Registro de accesos** (incluidos los fallidos), exportación y borrado total protegidos con 2FA.
+- **Registro de accesos** (incluidos los fallidos), exportación y borrado total piden otra vez la contraseña.
 - El audio se **transcribe en tu servidor** (faster-whisper) y por defecto se borra (sobrescrito) al terminar.
 
 Lo que debes saber:
@@ -92,9 +92,9 @@ clave de ese equipo en el panel de Tailscale.
 El cifrado llega hasta tu servidor: los relés de Tailscale reenvían el tráfico pero no pueden leerlo.
 
 **Estar en internet** significa que cualquiera puede llegar a la pantalla de login (los bots la encontrarán,
-porque los certificados son públicos). Lo que les frena: contraseña larga con argon2id, 2FA obligatorio,
-límite de intentos por IP y global, y el login con huella tiene su propio contador para que los bots no te
-puedan bloquear la app. Si alguien acierta tu contraseña pero falla el 2FA, Horaculo te avisa en el Panel.
+porque los certificados son públicos). Lo que les frena: contraseña de 16+ caracteres con argon2id y
+límite de intentos por IP y global; el login con huella tiene su propio contador para que los bots no te
+puedan bloquear la app. Como no hay segundo factor, **usa una contraseña que no uses en ningún otro sitio**.
 
 ### Opción B: Caddy (incluido)
 
@@ -113,8 +113,8 @@ Si EConsultor y Bicho ya van detrás de nginx, usa `deploy/nginx-horaculo.conf` 
 ### Primer uso
 
 1. Abre la URL y pega el **token de instalación**: `sudo cat secrets/setup_token`.
-2. Crea tu contraseña y escanea el QR con tu app 2FA (Aegis, 2FAS, Google Authenticator…).
-3. Guarda los códigos de recuperación.
+2. Crea tu contraseña (16 caracteres o más; una frase sirve).
+3. Guárdala en tu gestor de contraseñas.
 4. En **Ajustes → Sobre ti** cuenta tu situación en pocas líneas: el oráculo la usa como contexto.
 5. Empieza por las preguntas del oráculo. Con 3 relatos puedes generar un primer perfil; con 15-20 repartidos
    por varias áreas empieza a ser fiable.
@@ -128,7 +128,7 @@ el mismo servidor, te ofrece usar esa. En la web: **Ajustes → Probar conexión
 
 ## App Android con huella
 
-La app abre tu Horaculo y te deja entrar con la huella en lugar de contraseña + 2FA.
+La app abre tu Horaculo y te deja entrar con la huella en lugar de la contraseña.
 
 **Instalar**: en el móvil abre <https://github.com/bratneytg/Horaculo/releases>, descarga la última
 `horaculo-*.apk` e instálala (Android te pedirá permitir instalar apps de esa fuente). Requisitos: Android 10
@@ -136,8 +136,8 @@ o superior y una huella registrada en el móvil.
 
 **Primer uso**:
 1. Escribe la dirección HTTPS de tu servidor (la misma que en el navegador).
-2. Entra una vez con contraseña y código 2FA.
-3. Ve a **Ajustes → Entrar con huella → Activar huella en este móvil** y confirma con un código 2FA.
+2. Entra una vez con tu contraseña.
+3. Ve a **Ajustes → Entrar con huella → Activar huella en este móvil** y confirma con tu contraseña.
 
 A partir de ahí la app pide la huella al abrirse y al volver después de más de 1 minuto fuera, y la huella
 sustituye a la contraseña cuando la sesión caduca.
@@ -183,9 +183,9 @@ servidor de vez en cuando.
 **Restaurar**: para el contenedor, extrae la copia en `data/` (renombrando `.backup.db` a `horaculo.db` y borrando `horaculo.db-wal`/`-shm` si existen),
 asegúrate de tener la misma `secrets/master.key` y arranca.
 
-**Perdiste el móvil del 2FA**: entra con un código de recuperación y genera otros en Ajustes.
-**Perdiste también los códigos**: `docker compose exec horaculo python -m app.cli reset-account` borra la cuenta
-(no los datos) y te deja repetir la instalación con el token.
+**Perdiste el móvil**: entra con la contraseña y quítalo en Ajustes → Entrar con huella.
+**Olvidaste la contraseña**: `docker compose exec horaculo python -m app.cli reset-account` borra la cuenta y los
+móviles vinculados (no tus datos) y te deja repetir la instalación con el token.
 
 ## Configuración (`.env`)
 
@@ -218,7 +218,7 @@ cd backend && pip install -r requirements-dev.txt && pytest -q
 backend/app
   main.py            app, cabeceras de seguridad, CSRF, SPA
   crypto.py          AES-256-GCM, HKDF, HMAC
-  security.py        argon2id, TOTP, sesiones, rate limit
+  security.py        argon2id, sesiones, límites de intentos
   models.py          esquema (columnas cifradas)
   ai/                prompts, esquemas JSON, cliente Claude (structured outputs) y modo demo
   transcribe.py      faster-whisper local

@@ -18,7 +18,7 @@ from ..domain import CATEGORIES, HORIZONS, PERIODS, level_for
 from ..models import (
     AIUsage, AuthEvent, AudioClip, Entry, Insight, Job, Mission, ProfileVersion, Question, Scenario, Setting, User,
 )
-from ..security import client_ip, log_event, require_user, verify_totp
+from ..security import client_ip, confirm_password, log_event, require_user
 from ..transcribe import delete_audio
 
 router = APIRouter(prefix="/api", tags=["system"])
@@ -94,10 +94,6 @@ def stats(db: Session = Depends(get_db)):
         if len(recent_ins) >= 10:
             break
     activity = Counter(_local_date(e.created_at).isoformat() for e in entries)
-    from ..security import PASSWORD_ALERT
-    alerts = sum(1 for ev in db.scalars(select(AuthEvent).where(
-        AuthEvent.ok.is_(False), AuthEvent.event == "login", AuthEvent.ts > datetime.now(timezone.utc) - timedelta(days=7)))
-        if ev.detail == PASSWORD_ALERT)
     return {
         "entries": len(entries), "words": words, "audio_entries": n_audio,
         "private_entries": sum(1 for e in entries if e.private),
@@ -116,7 +112,6 @@ def stats(db: Session = Depends(get_db)):
         "entries_since_profile": since_profile,
         "recent_insights": [{"label": i.label, "type": i.type, "polarity": i.polarity, "entry_id": i.entry_id} for i in recent_ins],
         "activity": activity,
-        "security_alerts": alerts,
         "valence_avg": round(sum(e.valence for e in entries) / len(entries), 2) if entries else 0,
     }
 
@@ -224,14 +219,13 @@ def ai_status(db: Session = Depends(get_db)):
     }
 
 
-class CodeIn(BaseModel):
-    code: str = Field(max_length=12)
+class PasswordConfirmIn(BaseModel):
+    password: str = Field(max_length=256)
 
 
 @router.post("/export")
-def export(body: CodeIn, request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
-    if not verify_totp(user, body.code):
-        raise HTTPException(400, "Código incorrecto")
+def export(body: PasswordConfirmIn, request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    confirm_password(db, user, body.password, client_ip(request), "exportar")
     log_event(db, "export", True, client_ip(request))
     db.commit()
     data = {
@@ -254,7 +248,7 @@ def export(body: CodeIn, request: Request, user: User = Depends(require_user), d
 
 
 class WipeIn(BaseModel):
-    code: str = Field(max_length=12)
+    password: str = Field(max_length=256)
     confirm: str
 
 
@@ -262,8 +256,7 @@ class WipeIn(BaseModel):
 def wipe(body: WipeIn, request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
     if body.confirm != "BORRAR TODO":
         raise HTTPException(400, "Escribe BORRAR TODO para confirmar")
-    if not verify_totp(user, body.code):
-        raise HTTPException(400, "Código incorrecto")
+    confirm_password(db, user, body.password, client_ip(request), "borrar todo")
     for clip in db.scalars(select(AudioClip)):
         delete_audio(clip.id)
     for model in (Insight, AudioClip, Mission, Scenario, Entry, Question, ProfileVersion, Job, AIUsage, Setting):

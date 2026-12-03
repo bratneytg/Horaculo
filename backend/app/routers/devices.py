@@ -1,9 +1,9 @@
 """Login con huella desde la app Android.
 
-1. Con la sesión abierta (contraseña + 2FA) y otro código 2FA, el móvil registra una clave
+1. Con la sesión abierta y volviendo a escribir la contraseña, el móvil registra una clave
    pública EC P-256. La privada se genera en el Android Keystore y solo firma tras la huella.
 2. Para entrar: el servidor da un reto de un solo uso (2 min) y el móvil lo firma.
-   Posesión del móvil + huella = dos factores.
+   Posesión del móvil + huella.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Device, DeviceChallenge, User, now
 from ..security import (
-    check_device_rate_limit, check_rate_limit, client_ip, create_session, log_event, require_user, verify_totp,
+    check_device_rate_limit, client_ip, confirm_password, create_session, log_event, require_user,
 )
 
 router = APIRouter(prefix="/api", tags=["devices"])
@@ -54,17 +54,13 @@ def _aware(dt):
 class RegisterIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     public_key: str = Field(max_length=400)
-    code: str = Field(max_length=12)
+    password: str = Field(max_length=256)
 
 
 @router.post("/devices")
 def register(body: RegisterIn, request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
     ip = client_ip(request)
-    check_rate_limit(db, ip)
-    if not verify_totp(user, body.code):
-        log_event(db, "login", False, ip, "registro de dispositivo: código 2FA incorrecto")
-        db.commit()
-        raise HTTPException(400, "Código 2FA incorrecto")
+    confirm_password(db, user, body.password, ip, "vincular un móvil")
     _load_key(body.public_key)
     if (db.scalar(select(func.count()).select_from(Device)) or 0) >= MAX_DEVICES:
         raise HTTPException(400, f"Máximo {MAX_DEVICES} dispositivos. Quita alguno en Ajustes.")

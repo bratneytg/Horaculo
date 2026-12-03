@@ -1,15 +1,10 @@
-"""Autenticación: contraseña argon2id + TOTP obligatorio, sesiones y límites de intentos."""
+"""Autenticación: contraseña (argon2id) o huella desde la app Android, sesiones y límites de intentos."""
 from __future__ import annotations
 
 import hashlib
-import io
 import secrets
-import time
 from datetime import datetime, timedelta, timezone
 
-import pyotp
-import qrcode
-import qrcode.image.svg
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from fastapi import Depends, HTTPException, Request, Response
@@ -24,11 +19,10 @@ from .models import AuthEvent, AuthSession, User, now
 _ph = PasswordHasher(time_cost=3, memory_cost=64 * 1024, parallelism=2)
 _DUMMY_HASH = _ph.hash("horaculo-dummy-password")
 
-MIN_PASSWORD_LEN = 12
+MIN_PASSWORD_LEN = 16           # sin 2FA, la contraseña es la única barrera desde internet
 MAX_FAILS_PER_IP = 5           # contraseña: fallos por IP en 15 minutos
 MAX_FAILS_GLOBAL = 60          # contraseña: fallos totales en 1 hora (frena ataques repartidos)
 MAX_FAILS_PER_DEVICE = 10      # huella: fallos por móvil en 15 minutos (independiente de la contraseña)
-PASSWORD_ALERT = "contraseña correcta, código 2FA incorrecto"
 
 
 def cookie_name() -> str:
@@ -61,56 +55,13 @@ def password_problems(pw: str) -> list[str]:
     return problems
 
 
-# --- TOTP ---------------------------------------------------------------------
-def new_totp_secret() -> str:
-    return pyotp.random_base32(length=32)
-
-
-def totp_uri(secret: str) -> str:
-    return pyotp.TOTP(secret).provisioning_uri(name="yo", issuer_name="Horaculo")
-
-
-def qr_svg(data: str) -> str:
-    img = qrcode.make(data, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=2)
-    buf = io.BytesIO()
-    img.save(buf)
-    return buf.getvalue().decode()
-
-
-def verify_totp(user: User, code: str) -> bool:
-    """Valida un código TOTP con ventana ±1 y protección contra reutilización."""
-    code = "".join(ch for ch in code if ch.isdigit())
-    if len(code) != 6:
-        return False
-    totp = pyotp.TOTP(user.totp_secret)
-    current = int(time.time()) // 30
-    for step in (current - 1, current, current + 1):
-        if step <= (user.totp_last_step or 0):
-            continue
-        if secrets.compare_digest(totp.at(step * 30), code):
-            user.totp_last_step = step
-            return True
-    return False
-
-
-def new_recovery_codes(n: int = 10) -> tuple[list[str], list[str]]:
-    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    codes = ["-".join("".join(secrets.choice(alphabet) for _ in range(5)) for _ in range(2)) for _ in range(n)]
-    return codes, [vault().mac(c) for c in codes]
-
-
-def use_recovery_code(user: User, code: str) -> bool:
-    norm = code.strip().upper().replace(" ", "")
-    if len(norm) == 10 and "-" not in norm:
-        norm = norm[:5] + "-" + norm[5:]
-    mac = vault().mac(norm)
-    remaining = list(user.recovery_codes or [])
-    for stored in remaining:
-        if secrets.compare_digest(stored, mac):
-            remaining.remove(stored)
-            user.recovery_codes = remaining
-            return True
-    return False
+def confirm_password(db: Session, user: User, password: str, ip: str, what: str) -> None:
+    """Para acciones delicadas (vincular un móvil, exportar, borrar todo) se vuelve a pedir la contraseña."""
+    check_rate_limit(db, ip)
+    if not verify_password(user.password_hash, password):
+        log_event(db, "login", False, ip, f"contraseña incorrecta al {what}")
+        db.commit()
+        raise HTTPException(400, "La contraseña no es correcta")
 
 
 # --- IP del cliente / rate limit --------------------------------------------
@@ -149,7 +100,7 @@ def check_device_rate_limit(db: Session, device_id: str) -> None:
 
 
 def check_rate_limit(db: Session, ip: str) -> None:
-    """Límite para contraseña/2FA. El login con huella tiene su propio contador, así que
+    """Límite para la contraseña. El login con huella tiene su propio contador, así que
     los bots que prueban contraseñas desde internet no pueden dejarte fuera de la app."""
     t = now()
     ip_mac = vault().mac("ip:" + ip)

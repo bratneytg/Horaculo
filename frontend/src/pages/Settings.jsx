@@ -4,9 +4,9 @@ import { api } from "../api.js";
 import { appInfo, changeServer, enrollFingerprint, forgetFingerprint, inApp, saveBlob } from "../android.js";
 import { useApp } from "../App.jsx";
 import { fmtDateTime, fmtNum } from "../lib.js";
-import { CodeInput, Modal, useToast } from "../ui.jsx";
+import { Modal, useToast } from "../ui.jsx";
 
-const EVENT = { device: "Huella", device_login: "Entrada con huella", login: "Inicio de sesión", setup: "Instalación", password: "Cambio de contraseña", recovery: "Códigos de recuperación", export: "Exportación", wipe: "Borrado total" };
+const EVENT = { device: "Huella", device_login: "Entrada con huella", login: "Inicio de sesión", setup: "Instalación", password: "Cambio de contraseña", export: "Exportación", wipe: "Borrado total" };
 
 export default function Settings({ onLogout }) {
   const { ai, about, reloadAbout } = useApp();
@@ -191,9 +191,9 @@ function Devices() {
       {enrolling && (
         <Modal title="Activar huella" onClose={() => setEnrolling(false)}>
           <div className="stack">
-            <p className="muted small" style={{ margin: 0 }}>Confirma con tu código 2FA. A partir de ahora, en este móvil podrás entrar solo con la huella.</p>
-            <label className="field">Código 2FA<CodeInput value={code} onChange={setCode} autoFocus /></label>
-            <button className="btn btn-primary" disabled={busy || code.length !== 6} onClick={enroll}>{busy ? "Activando…" : "Activar huella"}</button>
+            <p className="muted small" style={{ margin: 0 }}>Confirma con tu contraseña. A partir de ahora, en este móvil podrás entrar solo con la huella.</p>
+            <label className="field">Contraseña<input className="input" type="password" autoComplete="current-password" value={code} onChange={(e) => setCode(e.target.value)} autoFocus /></label>
+            <button className="btn btn-primary" disabled={busy || !code} onClick={enroll}>{busy ? "Activando…" : "Activar huella"}</button>
           </div>
         </Modal>
       )}
@@ -205,7 +205,6 @@ function Security({ onLogout }) {
   const [sessions, setSessions] = useState([]);
   const [events, setEvents] = useState([]);
   const [pwModal, setPwModal] = useState(false);
-  const [codesModal, setCodesModal] = useState(false);
   const toast = useToast();
   const load = () => {
     api.get("/api/auth/sessions").then(setSessions).catch(() => {});
@@ -217,14 +216,12 @@ function Security({ onLogout }) {
     toast(`${r.revoked} sesiones cerradas.`);
     load();
   };
-  const alerts = events.filter((e) => e.alert).length;
   const failed = events.filter((e) => !e.ok).length;
   return (
     <section className="plate stack">
       <h2>Seguridad</h2>
       <div className="row">
         <button className="btn" onClick={() => setPwModal(true)}><KeyRound size={15} /> Cambiar contraseña</button>
-        <button className="btn" onClick={() => setCodesModal(true)}>Nuevos códigos de recuperación</button>
         <button className="btn" onClick={revoke} disabled={sessions.length < 2}>Cerrar las demás sesiones</button>
         <button className="btn btn-ghost" onClick={onLogout}>Cerrar sesión</button>
       </div>
@@ -241,17 +238,9 @@ function Security({ onLogout }) {
       </div>
       <div>
         <h3 style={{ fontSize: "1.05rem", marginBottom: 8 }}>Registro de accesos</h3>
-        {alerts > 0 ? (
-          <div className="banner banner-risk" style={{ marginBottom: 10 }}>
-            <ShieldAlert size={18} color="#E5625E" />
-            <span>
-              <b>{alerts === 1 ? "Alguien acertó tu contraseña" : `${alerts} veces alguien acertó tu contraseña`}</b> y
-              le frenó el código 2FA. Si no fuiste tú, cambia la contraseña ya y cierra las demás sesiones.
-            </span>
-          </div>
-        ) : failed > 0 && (
+        {failed > 0 && (
           <p className="small faint" style={{ margin: "0 0 10px" }}>
-            {failed} intentos fallidos. Si tu servidor está en internet es normal que haya bots probando: sin tu 2FA no pueden entrar.
+            {failed} intentos fallidos. Con el servidor en internet es normal que haya bots probando contraseñas: el límite de intentos los frena. Si ves entradas correctas que no reconoces, cambia la contraseña y cierra las demás sesiones.
           </p>
         )}
         <div style={{ maxHeight: 260, overflow: "auto" }}>
@@ -261,7 +250,7 @@ function Security({ onLogout }) {
               {events.map((e, i) => (
                 <tr key={i}>
                   <td>{fmtDateTime(e.ts)}</td><td>{EVENT[e.event] || e.event}{e.detail ? ` (${e.detail})` : ""}</td>
-                  <td style={{ color: e.ok ? "var(--pos)" : "var(--neg)", fontWeight: e.alert ? 700 : 400 }}>{e.ok ? "Correcto" : e.alert ? "Contraseña acertada" : "Fallido"}</td><td>{e.ip}</td>
+                  <td style={{ color: e.ok ? "var(--pos)" : "var(--neg)", }}>{e.ok ? "Correcto" : "Fallido"}</td><td>{e.ip}</td>
                 </tr>
               ))}
             </tbody>
@@ -269,13 +258,12 @@ function Security({ onLogout }) {
         </div>
       </div>
       {pwModal && <PasswordModal onClose={() => setPwModal(false)} />}
-      {codesModal && <CodesModal onClose={() => setCodesModal(false)} />}
     </section>
   );
 }
 
 function PasswordModal({ onClose }) {
-  const [f, setF] = useState({ current: "", new: "", code: "" });
+  const [f, setF] = useState({ current: "", new: "" });
   const toast = useToast();
   const save = async () => {
     try {
@@ -291,42 +279,13 @@ function PasswordModal({ onClose }) {
       <div className="stack">
         <label className="field">Contraseña actual<input type="password" className="input" value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} autoComplete="current-password" /></label>
         <label className="field">Contraseña nueva<input type="password" className="input" value={f.new} onChange={(e) => setF({ ...f, new: e.target.value })} autoComplete="new-password" /></label>
-        <label className="field">Código 2FA<CodeInput value={f.code} onChange={(c) => setF({ ...f, code: c })} /></label>
-        <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={save} disabled={f.code.length !== 6}>Cambiar contraseña</button></div>
+        <span className="hint">Mínimo 16 caracteres, con mayúsculas, minúsculas y algún número o símbolo.</span>
+        <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={save} disabled={!f.current || f.new.length < 16}>Cambiar contraseña</button></div>
       </div>
     </Modal>
   );
 }
 
-function CodesModal({ onClose }) {
-  const [code, setCode] = useState("");
-  const [codes, setCodes] = useState(null);
-  const toast = useToast();
-  const gen = async () => {
-    try {
-      setCodes((await api.post("/api/auth/recovery-codes", { code })).recovery_codes);
-    } catch (e) {
-      toast(e.message, "error");
-    }
-  };
-  return (
-    <Modal title="Códigos de recuperación" onClose={onClose}>
-      {codes ? (
-        <div className="stack">
-          <p className="muted small">Los anteriores ya no sirven. Guarda estos en un lugar seguro.</p>
-          <div className="codes">{codes.map((c) => <code key={c}>{c}</code>)}</div>
-          <button className="btn btn-primary" onClick={onClose}>Hecho</button>
-        </div>
-      ) : (
-        <div className="stack">
-          <p className="muted small">Se generarán 10 códigos nuevos y los antiguos dejarán de funcionar.</p>
-          <label className="field">Código 2FA<CodeInput value={code} onChange={setCode} /></label>
-          <button className="btn btn-primary" onClick={gen} disabled={code.length !== 6}>Generar códigos nuevos</button>
-        </div>
-      )}
-    </Modal>
-  );
-}
 
 function Data() {
   const [mode, setMode] = useState(null); // export | wipe
@@ -336,7 +295,7 @@ function Data() {
 
   const doExport = async () => {
     try {
-      const res = await api.raw("POST", "/api/export", { code });
+      const res = await api.raw("POST", "/api/export", { password: code });
       await saveBlob(await res.blob(), `horaculo-${new Date().toISOString().slice(0, 10)}.json`);
       toast("Exportación descargada. Ese fichero no está cifrado: guárdalo con cuidado.", "info", 8000);
       setMode(null);
@@ -348,7 +307,7 @@ function Data() {
 
   const doWipe = async () => {
     try {
-      await api.post("/api/wipe", { code, confirm });
+      await api.post("/api/wipe", { password: code, confirm });
       toast("Todo borrado. Tu cuenta sigue activa.");
       setMode(null);
       window.location.href = "/";
@@ -370,19 +329,19 @@ function Data() {
       {mode === "export" && (
         <Modal title="Exportar tus datos" onClose={() => setMode(null)}>
           <div className="stack">
-            <p className="muted small">Descargarás todos tus relatos, perfiles y simulaciones sin cifrar. Confirma con tu código 2FA.</p>
-            <label className="field">Código 2FA<CodeInput value={code} onChange={setCode} /></label>
-            <button className="btn btn-primary" onClick={doExport} disabled={code.length !== 6}>Descargar exportación</button>
+            <p className="muted small">Descargarás todos tus relatos, perfiles y simulaciones sin cifrar. Confirma con tu contraseña.</p>
+            <label className="field">Contraseña<input className="input" type="password" autoComplete="current-password" value={code} onChange={(e) => setCode(e.target.value)} /></label>
+            <button className="btn btn-primary" onClick={doExport} disabled={!code}>Descargar exportación</button>
           </div>
         </Modal>
       )}
       {mode === "wipe" && (
         <Modal title="Borrar todos tus datos" onClose={() => setMode(null)}>
           <div className="stack">
-            <p className="muted small">Se borrarán para siempre todas las entradas, audios, perfiles, simulaciones y misiones. Tu cuenta y tu 2FA se mantienen. No hay forma de recuperarlo.</p>
+            <p className="muted small">Se borrarán para siempre todas las entradas, audios, perfiles, simulaciones y misiones. Tu cuenta y tus móviles con huella se mantienen. No hay forma de recuperarlo.</p>
             <label className="field">Escribe BORRAR TODO<input className="input" value={confirm} onChange={(e) => setConfirm(e.target.value)} /></label>
-            <label className="field">Código 2FA<CodeInput value={code} onChange={setCode} /></label>
-            <button className="btn btn-danger" onClick={doWipe} disabled={confirm !== "BORRAR TODO" || code.length !== 6}><Trash2 size={15} /> Borrar todo para siempre</button>
+            <label className="field">Contraseña<input className="input" type="password" autoComplete="current-password" value={code} onChange={(e) => setCode(e.target.value)} /></label>
+            <button className="btn btn-danger" onClick={doWipe} disabled={confirm !== "BORRAR TODO" || !code}><Trash2 size={15} /> Borrar todo para siempre</button>
           </div>
         </Modal>
       )}

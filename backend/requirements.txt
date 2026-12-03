@@ -7,3 +7,5 @@ cryptography>=50
 argon2-cffi>=25.1
 anthropic>=2.16,<3
 faster-whisper>=1.2,<2
+# PyAV 19 quitó `metadata_errors`, que faster-whisper 1.2 usa para leer el audio
+av>=17,<19

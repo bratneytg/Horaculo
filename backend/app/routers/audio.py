@@ -29,7 +29,7 @@ def _looks_like_audio(head: bytes) -> bool:
 
 
 def clip_out(c: AudioClip) -> dict:
-    return {"id": c.id, "status": c.status, "transcript": c.transcript, "error": c.error,
+    return {"id": c.id, "status": c.status, "transcript": c.transcript, "title": c.title, "error": c.error,
             "duration": c.duration, "has_file": c.has_file, "entry_id": c.entry_id, "created_at": c.created_at,
             "auto": c.auto_entry is not None}
 

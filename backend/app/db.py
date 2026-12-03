@@ -69,6 +69,7 @@ def init_engine(db_path: str) -> Engine:
     _engine = create_engine(
         f"sqlite:///{db_path}",
         connect_args={"check_same_thread": False, "timeout": 30},
+        pool_pre_ping=True,   # descarta conexiones rotas antes de usarlas
         future=True,
     )
 

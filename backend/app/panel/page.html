@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Horaculo · Panel</title>
+<style nonce="__NONCE__">
+:root{
+  --ink:#0e1120;--ink2:#151a2e;--ink3:#1d2340;--line:#2a3154;--text:#ebe5d6;--muted:#a09db4;--faint:#77748c;
+  --brass:#BF954D;--brass2:#d9b673;--pos:#00a888;--neg:#e76624;--mid:#338ced;
+  --serif:"Marcellus","Cormorant Garamond",Georgia,"Times New Roman",serif;
+  --sans:"Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;background:var(--ink);color:var(--text);font:15px/1.5 var(--sans)}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3{font-family:var(--serif);font-weight:400;letter-spacing:.01em;margin:0}
+h2{font-size:22px}
+h3{font-size:16px;color:var(--brass2)}
+a{color:var(--brass2)}
+.hidden{display:none!important}
+.stack{display:grid;gap:10px;align-content:start}.mt{margin-top:14px}
+.muted{color:var(--muted)}.faint{color:var(--faint)}.small{font-size:13px}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+
+/* ---- entrada ---- */
+#login{min-height:100vh;display:grid;place-items:center;padding:24px}
+#login form{width:min(360px,100%);display:grid;gap:14px}
+.ring{width:84px;height:84px;margin:0 auto 4px;border:1px solid var(--brass);border-radius:50%;display:grid;place-items:center;position:relative}
+.ring::before{content:"";position:absolute;inset:9px;border:1px dashed rgba(191,149,77,.5);border-radius:50%}
+.ring span{font-family:var(--serif);font-size:30px;color:var(--brass2)}
+#login h1{text-align:center;font-size:32px}
+#login p{text-align:center;margin:-8px 0 6px}
+
+/* ---- estructura ---- */
+header{position:sticky;top:0;z-index:5;background:rgba(14,17,32,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.bar{max-width:1120px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:14px}
+.bar h1{font-size:22px}
+.bar h1 small{font-family:var(--sans);font-size:13px;color:var(--muted);margin-left:8px}
+.bar .grow{flex:1}
+main{max-width:1120px;margin:0 auto;padding:22px 20px 60px;display:grid;gap:22px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.tile{background:var(--ink2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:2px}
+.tile .l{font-size:13px;color:var(--muted)}
+.tile .n{font-family:var(--serif);font-size:26px;line-height:1.15}
+.tile .d{font-size:12px;color:var(--faint)}
+.tile.bad{border-color:rgba(231,102,36,.6)}
+.card{background:var(--ink2);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:grid;gap:14px;align-content:start}
+.card .head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.card .head .grow{flex:1}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px}
+dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0;font-size:14px}
+dl.kv dt{color:var(--muted)}dl.kv dd{margin:0;word-break:break-word}
+
+/* ---- controles ---- */
+.btn{border:1px solid var(--line);background:var(--ink3);border-radius:999px;padding:8px 16px;cursor:pointer;font-weight:600;font-size:14px}
+.btn:hover{border-color:var(--brass)}
+.btn.primary{background:var(--brass);border-color:var(--brass);color:#1a1408}
+.btn.primary:hover{background:var(--brass2)}
+.btn.danger{color:#ff9a66;border-color:rgba(231,102,36,.5)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brass2);outline-offset:2px}
+input[type=password],select{width:100%;background:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pill{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line)}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.ok{color:var(--pos)}.pill.bad{color:var(--neg)}.pill.neutral{color:var(--muted)}
+.msg{padding:10px 12px;border-radius:8px;border-left:3px solid var(--brass);background:rgba(191,149,77,.08);font-size:14px}
+.msg.err{border-color:var(--neg);background:rgba(231,102,36,.09)}
+.msg.ok{border-color:var(--pos);background:rgba(0,168,136,.08)}
+
+/* ---- modelos ---- */
+.models{display:grid;gap:8px}
+.model{display:grid;grid-template-columns:1fr minmax(190px,240px);gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.model:last-child{border-bottom:0}
+.model .t{font-weight:600}
+.model .g{font-size:12px;color:var(--faint)}
+.switch{display:flex;gap:10px;align-items:center;cursor:pointer}
+.switch input{width:18px;height:18px;accent-color:var(--brass)}
+
+/* ---- tablas ---- */
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:13px}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+
+/* ---- gráfico ---- */
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto}
+.chart .tip{position:absolute;pointer-events:none;background:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;white-space:nowrap;transform:translate(-50%,-110%)}
+@media (max-width:640px){#refreshed{display:none}.model{grid-template-columns:1fr}.bar h1 small{display:none}main{padding:16px 14px 50px}}
+@media (prefers-reduced-motion:no-preference){.tile,.card{transition:border-color .2s}}
+</style>
+</head>
+<body>
+
+<section id="login" class="hidden">
+  <form id="loginForm" autocomplete="on">
+    <div class="ring" aria-hidden="true"><span>H</span></div>
+    <h1>Horaculo</h1>
+    <p class="muted">Panel de control</p>
+    <label class="small muted" for="clave">Contraseña del panel</label>
+    <input type="password" id="clave" autocomplete="current-password" required>
+    <div id="loginMsg"></div>
+    <button class="btn primary" type="submit">Entrar</button>
+    <p class="faint small" id="notConfigured"></p>
+  </form>
+</section>
+
+<div id="app" class="hidden">
+  <header><div class="bar">
+    <h1>Horaculo<small>Panel de control</small></h1>
+    <span id="overall" class="pill neutral">Cargando…</span>
+    <span class="grow"></span>
+    <span class="faint small" id="refreshed"></span>
+    <button class="btn" id="logout" type="button">Salir</button>
+  </div></header>
+  <main>
+    <div id="banner"></div>
+    <div class="tiles" id="tiles"></div>
+
+    <div class="cols">
+      <section class="card" aria-labelledby="h-db">
+        <div class="head"><h2 id="h-db">Base de datos</h2><span class="grow"></span><span id="dbPill"></span></div>
+        <dl class="kv" id="dbInfo"></dl>
+        <div class="row"><button class="btn" id="dbFull" type="button">Comprobación completa</button></div>
+        <div id="dbFullOut"></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-srv">
+        <div class="head"><h2 id="h-srv">Servidor</h2></div>
+        <dl class="kv" id="srvInfo"></dl>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="h-ai">
+      <div class="head"><h2 id="h-ai">Inteligencia artificial</h2><span class="grow"></span><span id="aiPill"></span></div>
+      <div class="cols">
+        <div class="stack">
+          <h3>Qué modelo hace cada tarea</h3>
+          <p class="small muted">Recogida de datos con Haiku (barato y rápido, se usa a diario). Perfil y simulador con Opus: es donde más se nota la calidad y se usan pocas veces. Sonnet cuesta la mitad que Opus si quieres ahorrar en el simulador.</p>
+          <div class="models" id="models"></div>
+          <label class="switch small"><input type="checkbox" id="polish"> Pulir las transcripciones con el modelo de recogida (puntuación y párrafos)</label>
+          <div class="row mt">
+            <button class="btn primary" id="saveModels" type="button">Guardar</button>
+            <button class="btn" id="testAi" type="button">Probar conexión con Claude</button>
+          </div>
+          <div id="aiMsg"></div>
+        </div>
+        <div>
+          <h3>Gasto estimado, últimos 30 días</h3>
+          <div class="chart" id="costChart"></div>
+          <div class="scroll"><table id="byTask"></table></div>
+          <div class="scroll mt"><table id="byModel"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="cols">
+      <section class="card" aria-labelledby="h-jobs">
+        <div class="head"><h2 id="h-jobs">Trabajos en segundo plano</h2></div>
+        <div id="jobsActive"></div>
+        <div id="jobsErrors"></div>
+        <div class="row">
+          <button class="btn" id="retryAudio" type="button">Reintentar audios fallidos</button>
+          <button class="btn" id="retryEntries" type="button">Analizar entradas pendientes</button>
+        </div>
+        <div id="jobsMsg"></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-up">
+        <div class="head"><h2 id="h-up">Voz y actualizaciones</h2></div>
+        <dl class="kv" id="voiceInfo"></dl>
+        <dl class="kv" id="updateInfo"></dl>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="h-sec">
+      <div class="head"><h2 id="h-sec">Seguridad</h2><span class="grow"></span>
+        <button class="btn danger" id="closeSessions" type="button">Cerrar todas las sesiones de la app</button></div>
+      <div id="secMsg"></div>
+      <div class="cols">
+        <div><h3>Sesiones abiertas</h3><div class="scroll"><table id="sessions"></table></div>
+             <h3 class="mt">Móviles con huella</h3><div class="scroll"><table id="devices"></table></div></div>
+        <div><h3>Últimos accesos</h3><div class="scroll"><table id="events"></table></div></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script nonce="__NONCE__">
+"use strict";
+const $ = (id) => document.getElementById(id);
+const EVENT = { login: "Contraseña", device_login: "Huella", device: "Huella activada", setup: "Instalación",
+  password: "Cambio de contraseña", export: "Exportación", wipe: "Borrado total", panel_login: "Panel",
+  panel_logout_all: "Panel: cerrar sesiones", panel_device_removed: "Panel: quitar móvil" };
+const MODEL = { "claude-haiku-5-5": "Haiku 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-opus-5-5": "Opus 5.5", "claude-fable-5-2": "Fable 5.2" };
+let last = null, timer = null;
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k instanceof Node ? k : String(k));
+  return el;
+}
+const fill = (el, ...kids) => { el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false)); };
+const fmtN = (n) => (n ?? 0).toLocaleString("es-ES");
+const fmtUsd = (n) => (n ?? 0).toLocaleString("es-ES", { style: "currency", currency: "USD", minimumFractionDigits: n && n < 1 ? 3 : 2, maximumFractionDigits: n && n < 1 ? 3 : 2 });
+const fmtMB = (b) => b == null ? "—" : b >= 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " GB" : (b / 1e6).toFixed(1).replace(".", ",") + " MB";
+// la base de datos guarda UTC sin zona: se marca como UTC para mostrar la hora local
+const toDate = (s) => new Date(typeof s === "string" && !/[zZ]$|[+-]\d\d:?\d\d$/.test(s) ? s + "Z" : s);
+const fmtDate = (s) => s ? toDate(s).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+function ago(s) {
+  if (!s) return "—";
+  const sec = Math.max(0, (Date.now() - toDate(s).getTime()) / 1000);
+  if (sec < 90) return "hace un momento";
+  if (sec < 3600) return "hace " + Math.round(sec / 60) + " min";
+  if (sec < 86400 * 2) return "hace " + Math.round(sec / 3600) + " h";
+  return "hace " + Math.round(sec / 86400) + " días";
+}
+function dur(s) {
+  const d = Math.floor(s / 86400), hh = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d ? d + " d " + hh + " h" : hh ? hh + " h " + m + " min" : m + " min";
+}
+const kv = (pairs) => pairs.filter(Boolean).flatMap(([k, v]) => [h("dt", null, k), h("dd", null, v)]);
+const pill = (ok, text) => h("span", { class: "pill " + (ok === null ? "neutral" : ok ? "ok" : "bad") }, text);
+const msg = (el, kind, text) => fill(el, text ? h("div", { class: "msg " + (kind || "") }, text) : null);
+
+async function call(method, url, body) {
+  const r = await fetch(url, {
+    method, credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-Panel": "1" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let data = null;
+  try { data = await r.json(); } catch (_) { /* sin cuerpo */ }
+  if (r.status === 401 && url !== "/api/entrar") { showLogin(); throw new Error("Sesión caducada"); }
+  if (!r.ok) throw new Error((data && data.detail) || "Error " + r.status);
+  return data;
+}
+
+function showLogin() {
+  clearInterval(timer);
+  $("app").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  $("clave").focus();
+}
+
+async function start() {
+  const s = await call("GET", "/api/sesion");
+  if (!s.configured) $("notConfigured").textContent = "El panel aún no tiene contraseña. En el servidor ejecuta: bash scripts/servidor.sh panel";
+  if (!s.logged_in) return showLogin();
+  $("login").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  await refresh();
+  clearInterval(timer);
+  timer = setInterval(() => { if (!document.hidden) refresh().catch(() => {}); }, 15000);
+}
+
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = e.submitter; if (btn) btn.disabled = true;
+  try {
+    await call("POST", "/api/entrar", { clave: $("clave").value });
+    $("clave").value = "";
+    msg($("loginMsg"));
+    await start();
+  } catch (err) { msg($("loginMsg"), "err", err.message); }
+  finally { if (btn) btn.disabled = false; }
+});
+$("logout").addEventListener("click", async () => { await call("POST", "/api/salir").catch(() => {}); showLogin(); });
+
+async function refresh() {
+  const d = await call("GET", "/api/datos");
+  last = d;
+  render(d);
+  $("refreshed").textContent = "Actualizado " + new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function render(d) {
+  const db = d.db, ai = d.ai, jobs = d.jobs, sec = d.security, host = d.host;
+  const errs7 = jobs.week.error || 0;
+  const problems = [...db.problems];
+  if (!ai.enabled) problems.push("La IA está apagada: falta la clave de Anthropic (bash scripts/servidor.sh ia cambiar).");
+  if (d.app.update && d.app.update.resultado === "error") problems.push("La última actualización falló: " + (d.app.update.mensaje || "mira ~/horaculo-actualizar.log"));
+  const diskLow = host.disk && host.disk.free < 2e9;
+  if (diskLow) problems.push("Queda poco disco: " + fmtMB(host.disk.free) + " libres.");
+
+  const o = $("overall");
+  o.className = "pill " + (problems.length ? "bad" : "ok");
+  o.textContent = problems.length ? problems.length + (problems.length === 1 ? " problema" : " problemas") : "Todo en orden";
+  fill($("banner"), problems.length ? h("div", { class: "msg err" }, ...problems.map((p, i) => [i ? h("br") : null, p])) : null);
+
+  const memUsed = host.mem_total && host.mem_available != null ? 1 - host.mem_available / host.mem_total : null;
+  fill($("tiles"),
+    tile("Base de datos", db.ok ? "Conectada" : "Con fallos", db.latency_ms != null ? db.latency_ms + " ms · " + fmtMB(db.size) : "sin respuesta", !db.ok),
+    tile("Entradas", fmtN(d.counts.entries), fmtN(d.counts.words) + " palabras"),
+    tile("Perfil y simulador", fmtN(d.counts.profiles) + " · " + fmtN(d.counts.scenarios), "perfiles · simulaciones"),
+    tile("IA este mes", ai.mock ? "Demo" : fmtUsd(ai.month_cost), ai.enabled ? "estimado" : "apagada", !ai.enabled),
+    tile("Trabajos", fmtN(jobs.active.length) + " en curso", errs7 + " con error en 7 días", errs7 > 0),
+    tile("Accesos fallidos", fmtN(sec.fails_24h), "últimas 24 h", sec.fails_24h > 20),
+    tile("Encendida", dur(d.app.uptime_s), d.app.commit ? "versión " + d.app.commit : "versión sin etiquetar"),
+    tile("Servidor", host.load ? String(host.load[0]).replace(".", ",") : "—", "carga · " + host.cpus + " núcleos" + (memUsed != null ? " · RAM " + Math.round(memUsed * 100) + "%" : "")),
+  );
+
+  fill($("dbPill"), pill(db.ok, db.ok ? "Correcta" : "Revisar"));
+  fill($("dbInfo"), kv([
+    ["Archivo", db.path],
+    ["Tamaño", fmtMB(db.size) + (db.wal_size ? " (+ " + fmtMB(db.wal_size) + " de diario WAL)" : "")],
+    ["Conexión", db.latency_ms != null ? "Responde en " + db.latency_ms + " ms" : "No responde"],
+    ["Escritura", db.writable ? "Correcta" : "Falla"],
+    ["Modo", (db.journal_mode || "—") + (db.foreign_keys ? ", claves foráneas activas" : "")],
+    ["Clave maestra", db.key_ok ? "Coincide con la de esta base de datos" : "NO coincide"],
+    ["SQLite", db.sqlite || "—"],
+  ]));
+
+  fill($("srvInfo"), kv([
+    ["Carga (1, 5, 15 min)", host.load ? host.load.map((x) => String(x).replace(".", ",")).join(" · ") : "—"],
+    ["Memoria", host.mem_total ? fmtMB(host.mem_total - host.mem_available) + " de " + fmtMB(host.mem_total) + " en uso" : "—"],
+    ["Disco (datos)", host.disk ? fmtMB(host.disk.free) + " libres de " + fmtMB(host.disk.total) : "—"],
+    ["Horaculo usa", fmtN(d.app.rss_mb) + " MB de RAM como máximo"],
+    ["Audios guardados", fmtMB(d.storage.audio)],
+    ["Modelo de voz", fmtMB(d.storage.models)],
+    ["Arrancó", fmtDate(d.app.started_at)],
+    ["Python", d.app.python],
+  ]));
+
+  fill($("aiPill"), pill(ai.mock ? null : ai.enabled, ai.mock ? "Modo demo" : ai.enabled ? "Conectada" : "Sin clave"));
+  if (!$("models").dataset.dirty) renderModels(ai);
+  costChart($("costChart"), ai.by_day);
+  fill($("byTask"),
+    h("thead", null, h("tr", null, h("th", null, "Tarea"), h("th", { class: "num" }, "Llamadas"), h("th", { class: "num" }, "Coste"))),
+    h("tbody", null, ai.by_task.length ? ai.by_task.map((t) => h("tr", null, h("td", null, t.label), h("td", { class: "num" }, fmtN(t.calls)), h("td", { class: "num" }, fmtUsd(t.cost))))
+      : h("tr", null, h("td", { colspan: 3, class: "faint" }, "Sin llamadas a Claude en 30 días."))));
+  fill($("byModel"), ai.by_model.length ? [
+    h("thead", null, h("tr", null, h("th", null, "Modelo"), h("th", { class: "num" }, "Tokens entrada"), h("th", { class: "num" }, "Tokens salida"), h("th", { class: "num" }, "Coste"))),
+    h("tbody", null, ai.by_model.map((m) => h("tr", null, h("td", null, MODEL[m.model] || m.model), h("td", { class: "num" }, fmtN(m.input)), h("td", { class: "num" }, fmtN(m.output)), h("td", { class: "num" }, fmtUsd(m.cost))))),
+  ] : []);
+
+  fill($("jobsActive"), jobs.active.length
+    ? h("div", null, h("h3", null, "En curso"), h("table", null, h("tbody", null, jobs.active.map((j) => h("tr", null, h("td", null, j.kind), h("td", { class: "muted" }, j.progress || (j.status === "queued" ? "En cola" : "Trabajando…")), h("td", { class: "faint" }, ago(j.created_at)))))))
+    : h("p", { class: "muted small" }, "No hay nada en marcha ahora mismo."));
+  fill($("jobsErrors"), jobs.errors.length
+    ? h("div", null, h("h3", null, "Últimos errores"), h("div", { class: "scroll" }, h("table", null, h("tbody", null, jobs.errors.map((j) => h("tr", null, h("td", null, j.kind), h("td", { class: "muted small" }, j.error || "—"), h("td", { class: "faint small" }, fmtDate(j.finished_at || j.created_at))))))))
+    : null);
+  $("retryAudio").textContent = "Reintentar audios fallidos (" + d.counts.audio_failed + ")";
+  $("retryAudio").disabled = !d.counts.audio_failed;
+  $("retryEntries").textContent = "Analizar entradas pendientes (" + d.counts.pending_analysis + ")";
+  $("retryEntries").disabled = !d.counts.pending_analysis || !ai.enabled;
+
+  const v = d.voice, up = d.app.update;
+  fill($("voiceInfo"), kv([
+    ["Transcripción", v.transcribe ? "Local, Whisper «" + v.whisper_model + "»" + (v.downloaded ? "" : " (se descarga con el primer audio)") : "Desactivada"],
+    ["Pulido", ai.polish ? "Sí, con " + (MODEL[(ai.tasks.find((t) => t.task === "transcript") || {}).model] || "el modelo rápido") : "No"],
+    ["Audios", v.keep_audio ? "Se guardan cifrados" : "Se borran tras transcribir"],
+  ]));
+  fill($("updateInfo"), kv(up ? [
+    ["Última actualización", fmtDate(up.fecha) + " (" + ago(up.fecha) + ")"],
+    ["Resultado", up.resultado === "ok" ? "Correcta" : up.resultado === "sin-cambios" ? "Ya estaba al día" : "Falló"],
+    up.commit ? ["Versión", up.commit] : null,
+    up.mensaje ? ["Detalle", up.mensaje] : null,
+  ] : [["Actualizaciones", "Aún no hay registro. Se rellena tras la próxima actualización automática."]]));
+
+  fill($("sessions"), sec.sessions.length
+    ? h("tbody", null, sec.sessions.map((x) => h("tr", null, h("td", null, device(x.user_agent)), h("td", { class: "muted small" }, x.ip || "—"), h("td", { class: "faint small" }, ago(x.last_seen)))))
+    : h("tbody", null, h("tr", null, h("td", { class: "faint" }, "Ninguna sesión abierta."))));
+  fill($("devices"), sec.devices.length
+    ? h("tbody", null, sec.devices.map((x) => h("tr", null, h("td", null, x.name), h("td", { class: "faint small" }, x.last_used ? "usado " + ago(x.last_used) : "sin usar"),
+        h("td", { class: "num" }, h("button", { class: "btn danger", type: "button", onclick: () => removeDevice(x) }, "Quitar")))))
+    : h("tbody", null, h("tr", null, h("td", { class: "faint" }, "Ningún móvil vinculado."))));
+  fill($("events"),
+    h("tbody", null, sec.events.map((e) => h("tr", null,
+      h("td", null, h("span", { class: e.ok ? "pos" : "neg" }, e.ok ? "✓" : "✗"), " ", EVENT[e.event] || e.event),
+      h("td", { class: "muted small" }, e.ip || "—"), h("td", { class: "faint small" }, fmtDate(e.ts))))));
+}
+
+function tile(label, value, detail, bad) {
+  return h("div", { class: "tile" + (bad ? " bad" : "") }, h("span", { class: "l" }, label), h("span", { class: "n" }, value), h("span", { class: "d" }, detail));
+}
+function device(ua) {
+  if (!ua) return "Desconocido";
+  if (/HoraculoAndroid|; wv\)/.test(ua)) return "App Android";
+  if (/Android/.test(ua)) return "Navegador en Android";
+  if (/iPhone|iPad/.test(ua)) return "iPhone / iPad";
+  if (/Windows/.test(ua)) return "Windows";
+  if (/Mac OS/.test(ua)) return "Mac";
+  if (/Linux/.test(ua)) return "Linux";
+  return ua.slice(0, 40);
+}
+
+function renderModels(ai) {
+  const box = $("models");
+  fill(box, ai.tasks.map((t) => {
+    const sel = h("select", { "data-task": t.task, "aria-label": "Modelo para " + t.label },
+      ai.known.map((m) => h("option", { value: m, selected: m === t.model }, (MODEL[m] || m) + (m === t.default ? " (por defecto)" : ""))));
+    if (!ai.known.includes(t.model)) sel.prepend(h("option", { value: t.model, selected: true }, t.model));
+    sel.addEventListener("change", () => { box.dataset.dirty = "1"; });
+    return h("div", { class: "model" },
+      h("div", null, h("div", { class: "t" }, t.label), h("div", { class: "g" }, t.group === "fast" ? "Recogida de datos" : "Análisis profundo")),
+      sel);
+  }));
+  $("polish").checked = !!ai.polish;
+}
+$("polish").addEventListener("change", () => { $("models").dataset.dirty = "1"; });
+
+$("saveModels").addEventListener("click", async (e) => {
+  const btn = e.currentTarget; btn.disabled = true;
+  const models = {};
+  for (const sel of $("models").querySelectorAll("select")) {
+    const t = last.ai.tasks.find((x) => x.task === sel.dataset.task);
+    models[sel.dataset.task] = sel.value === t.default ? null : sel.value;
+  }
+  try {
+    await call("PUT", "/api/ia/modelos", { models, polish: $("polish").checked });
+    delete $("models").dataset.dirty;
+    msg($("aiMsg"), "ok", "Guardado. Se aplica desde la próxima tarea, sin reiniciar nada.");
+    await refresh();
+  } catch (err) { msg($("aiMsg"), "err", err.message); }
+  finally { btn.disabled = false; }
+});
+
+$("testAi").addEventListener("click", async (e) => {
+  const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Probando…";
+  try {
+    const r = await call("POST", "/api/ia/probar");
+    const lines = (r.checks || []).map((c) => (MODEL[c.model] || c.model) + ": " + (c.ok ? "disponible" : c.error));
+    fill($("aiMsg"), h("div", { class: "msg " + (r.ok ? "ok" : "err") }, r.message || (r.ok ? "Todo bien." : "Hay problemas."),
+      r.key_hint ? [h("br"), h("span", { class: "small faint" }, "Clave en uso: " + r.key_hint)] : null,
+      lines.map((l) => [h("br"), h("span", { class: "small" }, l)])));
+  } catch (err) { msg($("aiMsg"), "err", err.message); }
+  finally { btn.disabled = false; btn.textContent = "Probar conexión con Claude"; }
+});
+
+$("dbFull").addEventListener("click", async (e) => {
+  const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Comprobando…";
+  try {
+    const r = await call("POST", "/api/bd/comprobar");
+    const t = r.tables || {};
+    fill($("dbFullOut"), h("div", { class: "msg " + (r.ok ? "ok" : "err") },
+      r.ok ? "Base de datos sana." : "Hay problemas:", r.problems.map((p) => [h("br"), p]),
+      h("br"), "Integridad del archivo: " + (r.integrity || "—"),
+      r.decrypt ? [h("br"), "Descifrado: " + fmtN(r.decrypt.checked - r.decrypt.failed) + " de " + fmtN(r.decrypt.checked) + " valores de muestra correctos"] : null,
+      h("br"), h("span", { class: "small muted" }, Object.entries(t).filter(([, n]) => n).map(([k, n]) => k + " " + fmtN(n)).join(" · "))));
+  } catch (err) { msg($("dbFullOut"), "err", err.message); }
+  finally { btn.disabled = false; btn.textContent = "Comprobación completa"; }
+});
+
+async function retry(what, btn) {
+  btn.disabled = true;
+  try {
+    const r = await call("POST", "/api/reintentar", { what });
+    msg($("jobsMsg"), "ok", r.queued ? r.queued + " en cola. Puedes seguir aquí o cerrar el panel." : "No había nada que reintentar.");
+    await refresh();
+  } catch (err) { msg($("jobsMsg"), "err", err.message); btn.disabled = false; }
+}
+$("retryAudio").addEventListener("click", (e) => retry("audios", e.currentTarget));
+$("retryEntries").addEventListener("click", (e) => retry("entradas", e.currentTarget));
+
+$("closeSessions").addEventListener("click", async () => {
+  if (!confirm("Se cerrará la sesión de Horaculo en todos tus dispositivos (el panel sigue abierto). ¿Seguro?")) return;
+  try {
+    const r = await call("POST", "/api/sesiones/cerrar");
+    msg($("secMsg"), "ok", r.closed + " sesiones cerradas.");
+    await refresh();
+  } catch (err) { msg($("secMsg"), "err", err.message); }
+});
+async function removeDevice(x) {
+  if (!confirm("¿Quitar «" + x.name + "»? Ese móvil ya no podrá entrar con la huella hasta que la actives otra vez.")) return;
+  try {
+    await call("DELETE", "/api/dispositivos/" + encodeURIComponent(x.id));
+    msg($("secMsg"), "ok", "Móvil quitado.");
+    await refresh();
+  } catch (err) { msg($("secMsg"), "err", err.message); }
+}
+
+function costChart(el, days) {
+  const W = Math.max(300, el.clientWidth || 520), H = 170, padL = 64, padB = 22, padT = 10;
+  const max = Math.max(0.01, ...days.map((d) => d.cost));
+  const nice = niceMax(max);
+  const n = days.length, gap = 2, bw = Math.max(2, (W - padL - gap * n) / n);
+  const y = (v) => padT + (H - padT - padB) * (1 - v / nice);
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  svg.setAttribute("role", "img");
+  const total = days.reduce((a, d) => a + d.cost, 0);
+  svg.setAttribute("aria-label", "Gasto diario en Claude durante 30 días, total " + fmtUsd(total));
+  const mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); svg.append(e); return e; };
+  for (const f of [0, 0.5, 1]) {
+    const yy = y(nice * f);
+    mk("line", { x1: padL, x2: W, y1: yy, y2: yy, stroke: "#2a3154", "stroke-width": 1 });
+    const t = mk("text", { x: padL - 6, y: yy + 4, "text-anchor": "end", fill: "#77748c", "font-size": 11 });
+    t.textContent = fmtUsd(nice * f);
+  }
+  const tip = h("div", { class: "tip hidden" });
+  days.forEach((d, i) => {
+    const x = padL + gap / 2 + i * (bw + gap), top = y(d.cost), base = y(0);
+    const hgt = Math.max(0, base - top);
+    if (hgt > 0) {
+      const r = Math.min(4, bw / 2, hgt);
+      mk("path", { d: "M" + x + "," + base + "V" + (top + r) + "Q" + x + "," + top + " " + (x + r) + "," + top + "H" + (x + bw - r) + "Q" + (x + bw) + "," + top + " " + (x + bw) + "," + (top + r) + "V" + base + "Z", fill: "#BF954D" });
+    }
+    const hit = mk("rect", { x: x - gap / 2, y: padT, width: bw + gap, height: H - padT - padB, fill: "transparent" });
+    hit.addEventListener("mouseenter", () => {
+      tip.textContent = new Date(d.day + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" }) + ": " + fmtUsd(d.cost);
+      tip.style.left = Math.min(85, Math.max(15, (x + bw / 2) / W * 100)) + "%"; tip.style.top = (top / H * 100) + "%";
+      tip.classList.remove("hidden");
+    });
+    hit.addEventListener("mouseleave", () => tip.classList.add("hidden"));
+    if (i % 7 === 0 || i === n - 1) {
+      const t = mk("text", { x: x + bw / 2, y: H - 6, "text-anchor": "middle", fill: "#77748c", "font-size": 11 });
+      t.textContent = new Date(d.day + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+    }
+  });
+  fill(el, svg, tip, h("p", { class: "small muted" }, "Total 30 días: " + fmtUsd(total)));
+}
+function niceMax(v) {
+  const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+}
+window.addEventListener("resize", () => { if (last) costChart($("costChart"), last.ai.by_day); });
+
+start().catch((err) => { showLogin(); msg($("loginMsg"), "err", err.message); });
+</script>
+</body>
+</html>

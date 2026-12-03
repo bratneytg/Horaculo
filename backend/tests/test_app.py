@@ -244,4 +244,6 @@ def test_pending_audio_without_auto_entry(authed, monkeypatch):
     r = authed.post("/api/audio", files={"file": ("a.webm", b"\x1a\x45\xdf\xa3" + b"y" * 300, "audio/webm")})
     wait_job(authed, r.json()["job_id"])
     pend = authed.get("/api/audio/pending").json()
-    assert pend[0]["id"] == r.json()["clip"]["id"] and pend[0]["transcript"] == "hola"
+    # Haiku (simulado) pule la transcripción y propone un título
+    assert pend[0]["id"] == r.json()["clip"]["id"] and pend[0]["transcript"] == "Hola."
+    assert pend[0]["title"] == "Hola"

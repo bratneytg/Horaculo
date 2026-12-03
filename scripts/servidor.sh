@@ -11,6 +11,10 @@
 #   bash scripts/servidor.sh actualizaciones   Programa `actualizar` cada 10 minutos (cron); "off" para quitarlo
 #   bash scripts/servidor.sh estado            Resumen corto, para pegarlo en el chat
 #   bash scripts/servidor.sh ia [cambiar]      Prueba la clave de Claude (Anthropic) o pone otra, probándola antes
+#   bash scripts/servidor.sh panel             Enciende el panel de control (puerto de la app + 1) y muestra dirección y contraseña
+#   bash scripts/servidor.sh panel clave       Genera una contraseña nueva para el panel
+#   bash scripts/servidor.sh panel wifi|local  Panel accesible también desde tu wifi (http://IP:8741) o solo por Tailscale
+#   bash scripts/servidor.sh bd                Comprueba la base de datos (conexión, clave, integridad, descifrado)
 #
 # Horaculo usa su PROPIO nodo de Tailscale (contenedor "horaculo-tailscale", nombre horaculo.<red>.ts.net)
 # con su propio puerto 443. No toca la configuración de Tailscale del servidor ni los puertos de Funnel
@@ -30,8 +34,43 @@ aviso() { echo "[AVISO] $*"; }
 alerta() { echo "[ALERTA] $*"; }
 
 # `docker compose` con el nodo de Tailscale incluido si ya se publicó (existe .env.tailscale).
+# Pasa la versión (se ve en el panel) y prepara lo que necesita el panel.
 compose() {
+  HORACULO_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || true)"
+  HORACULO_BUILT_AT="$(date -Is)"
+  export HORACULO_COMMIT HORACULO_BUILT_AT
+  preparar_panel
   if [ -f "${DIR}/.env.tailscale" ]; then docker compose --profile tailscale "$@"; else docker compose "$@"; fi
+}
+
+# ───────── panel de control ─────────
+PANEL_ENV="${DIR}/.env.panel"
+
+# Crea la contraseña del panel si no existe y fija su puerto (el de la app + 1).
+preparar_panel() {
+  mkdir -p "${DIR}/estado"
+  # si Docker la creó antes como root, se recupera (sin pedir contraseña; si no se puede, se sigue)
+  [ -w "${DIR}/estado" ] || sudo -n chown "$(id -u):$(id -g)" "${DIR}/estado" 2>/dev/null || true
+  chmod 755 "${DIR}/estado" 2>/dev/null || true
+  if ! grep -q '^HORACULO_PANEL_PASSWORD=.\{16,\}' "$PANEL_ENV" 2>/dev/null; then
+    ( umask 077; printf 'HORACULO_PANEL_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '/+=\n')" > "$PANEL_ENV" )
+  fi
+  chmod 600 "$PANEL_ENV"
+  touch .env
+  local puerto; puerto="$(env_leer .env HORACULO_PORT)"
+  if ! grep -q '^HORACULO_PANEL_PORT=' .env; then set_env HORACULO_PANEL_PORT "$(( ${puerto:-8740} + 1 ))"; fi
+}
+
+# Deja constancia de la última actualización para el panel.
+anotar_actualizacion() {
+  local resultado="$1" mensaje="${2:-}"
+  [ -w "${DIR}/estado" ] || return 0
+  python3 - "$resultado" "$mensaje" "$(git rev-parse --short HEAD 2>/dev/null)" > "${DIR}/estado/actualizacion.json.tmp" <<'PY'
+import json, sys, datetime
+print(json.dumps({"fecha": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                  "resultado": sys.argv[1], "mensaje": sys.argv[2] or None, "commit": sys.argv[3] or None}))
+PY
+  mv "${DIR}/estado/actualizacion.json.tmp" "${DIR}/estado/actualizacion.json" || true
 }
 
 # Cambia (o añade) una variable en .env
@@ -167,20 +206,32 @@ actualizar() {
   rama="$(git rev-parse --abbrev-ref HEAD)"
   actual="$(git rev-parse HEAD)"
   remoto="$(git rev-parse "origin/${rama}")"
-  [ "$actual" = "$remoto" ] && return 0
+  if [ "$actual" = "$remoto" ]; then
+    # una vez por hora se anota que todo sigue al día (para el panel)
+    if [ ! -f estado/actualizacion.json ] || [ -n "$(find estado/actualizacion.json -mmin +60 2>/dev/null)" ]; then
+      grep -q '"error"' estado/actualizacion.json 2>/dev/null || anotar_actualizacion sin-cambios
+    fi
+    return 0
+  fi
   if [ -f "$FALLIDA" ] && [ "$(cat "$FALLIDA")" = "$remoto" ]; then return 0; fi
 
   echo "$(date -Is) Hay cambios en origin/${rama}: $(git log -1 --format='%h %s' "$remoto")"
+  local cambia_ts=""
+  git diff --quiet "$actual" "$remoto" -- deploy/ || cambia_ts=1
   git pull -q --ff-only origin "$rama"
   if compose up -d --build && esperar_sana; then
     rm -f "$FALLIDA"
+    # si cambió la configuración de Tailscale (p. ej. el puerto del panel), se recarga su contenedor
+    if [ -n "$cambia_ts" ] && [ -f .env.tailscale ]; then compose up -d --force-recreate tailscale >/dev/null 2>&1 || true; fi
     docker image prune -f >/dev/null
+    anotar_actualizacion ok "$(git log -1 --format='%s')"
     echo "$(date -Is) Listo: $(git log -1 --format='%h %s')"
   else
     # La versión nueva no arranca: se vuelve a la anterior y no se reintenta hasta que haya otra
     echo "$(date -Is) [ALERTA] La versión ${remoto:0:7} no arranca bien. Vuelvo a ${actual:0:7}."
     echo "$remoto" > "$FALLIDA"
     git reset -q --hard "$actual"
+    anotar_actualizacion error "La versión ${remoto:0:7} no arrancaba; se volvió a la anterior. Detalles en ${LOG}"
     compose up -d --build || true
     esperar_sana && echo "$(date -Is) Versión anterior funcionando." || echo "$(date -Is) [ALERTA] Tampoco arranca la anterior: mira 'docker compose logs horaculo'"
   fi
@@ -335,10 +386,56 @@ estado() {
   [ -f "$FALLIDA" ] && alerta "La versión $(cut -c1-7 "$FALLIDA") no arrancó y se descartó. Mira ${LOG}"
   local s; s="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' horaculo 2>/dev/null || echo 'no existe')"
   if [ "$s" = healthy ]; then ok "App: funcionando."; else alerta "App: ${s}. Mira: docker compose logs --tail 30 horaculo"; fi
+  if [ "$s" = healthy ]; then
+    if docker compose exec -T horaculo python -m app.cli dbcheck >/tmp/horaculo-bd.txt 2>&1; then
+      ok "Base de datos: $(grep -E '^Conexión' /tmp/horaculo-bd.txt | head -1); $(grep -E '^Contenido' /tmp/horaculo-bd.txt | head -1)"
+    else
+      alerta "Base de datos con problemas:"; grep -E 'PROBLEMA|No existe|Falta' /tmp/horaculo-bd.txt | sed 's/^/    /'
+    fi
+    rm -f /tmp/horaculo-bd.txt
+    local pp; pp="$(env_leer .env HORACULO_PANEL_PORT)"
+    if curl -fsS "http://127.0.0.1:${pp:-8741}/healthz" >/dev/null 2>&1; then ok "Panel: funcionando en el puerto ${pp:-8741}."
+    else aviso "Panel: no responde en el puerto ${pp:-8741} (bash scripts/servidor.sh panel)."; fi
+  fi
   diagnostico_red
   [ -f "$LOG" ] && echo "Última actualización: $(grep -E 'Listo|ALERTA' "$LOG" | tail -1)"
   echo
   compose ps --format 'table {{.Service}}\t{{.State}}\t{{.Status}}' 2>/dev/null || true
+}
+
+panel() {
+  case "${1:-}" in
+    clave) rm -f "$PANEL_ENV" ;;
+    wifi) set_env HORACULO_PANEL_BIND 0.0.0.0 ;;
+    local) set_env HORACULO_PANEL_BIND 127.0.0.1 ;;
+  esac
+  preparar_panel
+  echo "Aplicando…"
+  compose up -d --force-recreate horaculo >/dev/null
+  esperar_sana || { alerta "La app no arranca. Mira: docker compose logs --tail 30 horaculo"; exit 1; }
+  [ -f .env.tailscale ] && compose up -d --force-recreate tailscale >/dev/null 2>&1 || true
+  local puerto bind d ip
+  puerto="$(env_leer .env HORACULO_PANEL_PORT)"; bind="$(env_leer .env HORACULO_PANEL_BIND)"
+  if curl -fsS "http://127.0.0.1:${puerto}/healthz" >/dev/null 2>&1; then ok "Panel funcionando en el puerto ${puerto}."
+  else alerta "El panel no responde en 127.0.0.1:${puerto}. Mira: docker compose logs --tail 30 horaculo"; fi
+  titulo "Panel de control de Horaculo"
+  d="$(fqdn)"
+  [ -n "$d" ] && echo "Desde cualquier dispositivo con Tailscale (tu PC):  https://${d}:8741"
+  echo "Desde el propio servidor:                          http://127.0.0.1:${puerto}"
+  if [ "$bind" = "0.0.0.0" ]; then
+    ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    echo "Desde tu wifi de casa:                             http://${ip}:${puerto}"
+    aviso "En la wifi va sin HTTPS. No abras ese puerto en el router. Para quitarlo: bash scripts/servidor.sh panel local"
+  fi
+  echo "El panel NO está en internet: con el móvil fuera de casa no se puede abrir (a propósito)."
+  echo
+  echo "Contraseña del panel (guárdala en tu gestor de contraseñas):"
+  echo "    $(env_leer "$PANEL_ENV" HORACULO_PANEL_PASSWORD)"
+  echo "Para cambiarla: bash scripts/servidor.sh panel clave"
+}
+
+bd() {
+  docker compose exec -T horaculo python -m app.cli dbcheck
 }
 
 case "${1:-}" in
@@ -351,5 +448,7 @@ case "${1:-}" in
   direccion) direccion ;;
   estado) estado ;;
   ia) ia "${2:-}" ;;
-  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
+  panel) panel "${2:-}" ;;
+  bd) bd ;;
+  *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

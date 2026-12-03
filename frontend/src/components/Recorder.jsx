@@ -169,7 +169,7 @@ export default function Recorder({ onTranscript, hint, autoEntry, onAutoSaved })
       } else {
         const clip = await api.get(`/api/audio/${r.clip.id}`);
         if (!clip.transcript) throw new Error("No se ha reconocido voz en el audio.");
-        onTranscript(clip.transcript, clip.id, clip.duration);
+        onTranscript(clip.transcript, clip.id, clip.duration, clip.title);
       }
       setState("idle");
       setSecs(0);

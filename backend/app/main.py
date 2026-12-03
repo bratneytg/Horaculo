@@ -82,6 +82,8 @@ def _init_crypto() -> None:
             sys.exit("ERROR: falta la clave maestra (HORACULO_MASTER_KEY o HORACULO_MASTER_KEY_FILE). "
                      "Ejecuta scripts/install.sh o genera una con: python -m app.cli genkey")
     vault = init_vault(key)
+    if not os.access(str(s.data_dir), os.W_OK):
+        sys.exit(f"ERROR: no puedo escribir en la carpeta de datos {s.data_dir} (revisa los permisos del volumen).")
     init_engine(str(s.db_path))
     with db_session() as db:
         fp = db.get(Meta, "key_fingerprint")
@@ -91,6 +93,15 @@ def _init_crypto() -> None:
         elif fp.value != vault.fingerprint:
             raise CryptoError("La clave maestra no coincide con la de esta base de datos. "
                               "No arranco para no corromper datos.")
+    from .db import engine
+
+    with engine().connect() as conn:
+        qc = [r[0] for r in conn.exec_driver_sql("PRAGMA quick_check").fetchall()]
+        mode = conn.exec_driver_sql("PRAGMA journal_mode").scalar()
+    if qc != ["ok"]:
+        log.critical("La base de datos tiene daños: %s. Haz una copia de data/ y ejecuta: "
+                     "bash scripts/servidor.sh estado", "; ".join(qc[:3]))
+    log.info("Base de datos lista: %s (modo %s)", s.db_path, mode)
 
 
 @asynccontextmanager
@@ -102,6 +113,12 @@ async def lifespan(app: FastAPI):
     except OSError:
         pass
     _init_crypto()
+    from .ai import models_cfg
+
+    models_cfg.reset_cache()
+    with db_session() as db:
+        if models_cfg.migrate_old_defaults(db):
+            log.info("Recogida de datos cambiada a Haiku (antes Sonnet por el .env de ejemplo)")
     jobs.recover_interrupted()
     with db_session() as db:
         questions.seed_bank(db)
@@ -134,9 +151,17 @@ def create_app() -> FastAPI:
     for r in (auth, devices, entries, audio, questions, profile, scenarios, missions, system):
         app.include_router(r.router)
 
-    @app.get("/api/health")
+    @app.api_route("/api/health", methods=["GET", "HEAD"])
     def health():
-        return {"ok": True}
+        # Si la base de datos no responde, el contenedor se marca como no sano y la
+        # actualización automática vuelve a la versión anterior.
+        from .dbcheck import ping
+
+        try:
+            return {"ok": True, "db_ms": ping()}
+        except Exception:  # noqa: BLE001
+            log.exception("La base de datos no responde")
+            return JSONResponse({"ok": False, "detail": "La base de datos no responde"}, status_code=503)
 
     static = s.static_dir or Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
     if static.exists():

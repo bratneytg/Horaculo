@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
+from ..ai import models_cfg
 from ..ai.client import estimate_cost, is_mock
 from ..config import get_settings
 from ..db import engine, get_db
@@ -183,7 +184,7 @@ def ai_test():
     import anthropic
 
     client = anthropic.Anthropic(api_key=key, timeout=20.0, max_retries=0)
-    for model in dict.fromkeys([s.model_deep, s.model_fast]):
+    for model in dict.fromkeys(models_cfg.current()["models"].values()):
         try:
             client.models.retrieve(model)
             out["checks"].append({"model": model, "ok": True})
@@ -211,7 +212,10 @@ def ai_status(db: Session = Depends(get_db)):
     rows = db.scalars(select(AIUsage).where(AIUsage.ts >= month_start, AIUsage.mock.is_(False))).all()
     cost = sum(estimate_cost(r.model, r.input_tokens, r.output_tokens, r.cache_read_tokens, r.cache_write_tokens) for r in rows)
     return {
-        "enabled": s.ai_enabled, "mock": is_mock(), "model_deep": s.model_deep, "model_fast": s.model_fast,
+        "enabled": s.ai_enabled, "mock": is_mock(),
+        "models": [{"task": t, "label": label, "group": g, "model": models_cfg.current()["models"][t]}
+                   for t, (g, label) in models_cfg.TASKS.items()],
+        "polish": models_cfg.current()["polish"],
         "auto_analyze": s.auto_analyze, "transcribe": s.transcribe, "whisper_model": s.whisper_model,
         "keep_audio": s.keep_audio,
         "month": {"calls": len(rows), "input_tokens": sum(r.input_tokens for r in rows),

@@ -188,3 +188,10 @@ SCENARIO = obj({
     "blind_spot_warning": s("Lo que la persona probablemente no está viendo en esta situación"),
     "questions_to_reflect": arr(s("pregunta")),
 })
+
+
+TRANSCRIPT = obj({
+    "text": s("La transcripción con puntuación, mayúsculas y párrafos corregidos. Mismas palabras y mismo orden: "
+              "no resumas, no añadas, no suavices ni cambies el registro."),
+    "title": s("Título corto (máx. 8 palabras) que describa de qué habla el fragmento"),
+})

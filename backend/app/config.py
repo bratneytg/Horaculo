@@ -32,10 +32,18 @@ class Settings(BaseSettings):
     static_dir: Path | None = None      # build del frontend
     tz: str = "Europe/Berlin"           # para rachas y fechas
 
+    # --- Panel de control (otro puerto, otra contraseña) ------------------
+    panel_password: str | None = None
+    panel_password_file: Path | None = None
+
     # --- IA (Claude) -----------------------------------------------------
     anthropic_api_key: str | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
-    model_deep: str = "claude-opus-5-5"     # perfil y simulador
-    model_fast: str = "claude-sonnet-5-5"   # análisis por entrada y preguntas
+    # Modelos por tarea (valores iniciales; se pueden cambiar en el panel sin reiniciar).
+    model_fast: str = "claude-haiku-5-5"    # recogida de datos: análisis de cada entrada, preguntas y pulido de transcripciones
+    model_deep: str = "claude-opus-5-5"     # análisis profundo: perfil y simulador
+    model_profile: str | None = None        # si se define, sustituye a model_deep solo para el perfil
+    model_scenario: str | None = None       # si se define, sustituye a model_deep solo para el simulador
+    polish_transcripts: bool = True         # Haiku pone puntuación y párrafos a lo que transcribe Whisper
     ai_mock: bool = False               # respuestas simuladas (demo / tests) sin gastar API
     auto_analyze: bool = True           # analizar cada entrada nueva automáticamente
     max_context_chars: int = 900_000    # tope de texto de relatos que se envía de una vez
@@ -69,6 +77,13 @@ class Settings(BaseSettings):
             return self.master_key.strip()
         if self.master_key_file and self.master_key_file.exists():
             return self.master_key_file.read_text().strip()
+        return None
+
+    def resolved_panel_password(self) -> str | None:
+        if self.panel_password:
+            return self.panel_password.strip() or None
+        if self.panel_password_file and self.panel_password_file.exists():
+            return self.panel_password_file.read_text().strip() or None
         return None
 
     def resolved_setup_token(self) -> str | None:

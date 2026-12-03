@@ -17,6 +17,7 @@ from ..jobs import JobError, set_progress
 from ..models import Entry, Insight, Mission, ProfileVersion, Question, Scenario, Setting, now
 from . import prompts, schemas
 from .client import is_mock, structured, text_block
+from .models_cfg import model_for
 
 
 # --- Utilidades de contexto ---------------------------------------------------
@@ -76,10 +77,9 @@ def analyze_entry(db: Session, *, job_id: str | None = None, entry_id: int) -> d
     if e.private:
         return {"entry_id": entry_id, "skipped": "privada"}
     set_progress(job_id, "Leyendo tu relato…")
-    s = get_settings()
     content = f"Datos básicos:\n{about_me(db)}\n\nEntrada a analizar:\n{entry_text(e)}"
     data = structured(
-        kind="entry", model=s.model_fast, system=prompts.ENTRY_SYSTEM,
+        kind="entry", model=model_for("entry"), system=prompts.ENTRY_SYSTEM,
         blocks=[text_block(content)], schema=schemas.ENTRY_ANALYSIS, max_tokens=16000,
         mock_input={"text": e.body, "category": e.category, "period": e.period, "id": e.id},
     )
@@ -170,8 +170,9 @@ def synthesize_profile(db: Session, *, job_id: str | None = None) -> dict:
         f"CORPUS ({len(entries)} entradas; {n_full} completas, el resto resumidas)\n\n{corpus}"
     )
     set_progress(job_id, "El oráculo está pensando… (puede tardar 1-3 minutos)")
+    model = model_for("profile")
     data = structured(
-        kind="profile", model=s.model_deep, system=prompts.PROFILE_SYSTEM,
+        kind="profile", model=model, system=prompts.PROFILE_SYSTEM,
         blocks=[text_block(context), text_block("Construye ahora el perfil completo siguiendo el esquema.")],
         schema=schemas.PROFILE, max_tokens=64000,
         mock_input={"entries": [{"id": e.id, "category": e.category, "text": e.body} for e in entries],
@@ -181,7 +182,7 @@ def synthesize_profile(db: Session, *, job_id: str | None = None) -> dict:
     data = normalize_profile(data)
     if is_mock():
         data["_mock"] = True
-    pv = ProfileVersion(model="mock" if is_mock() else s.model_deep, entry_count=len(entries), data=data)
+    pv = ProfileVersion(model="mock" if is_mock() else model, entry_count=len(entries), data=data)
     db.add(pv)
     db.flush()
     _missions_from_profile(db, pv)
@@ -273,7 +274,6 @@ def normalize_profile(d: dict) -> dict:
 
 # --- 3. Preguntas ---------------------------------------------------------------
 def generate_questions(db: Session, *, job_id: str | None = None, count: int = 6, category: str | None = None) -> dict:
-    s = get_settings()
     entries = ai_entries(db)
     counts = Counter(e.category for e in entries)
     low = sorted(CATEGORIES, key=lambda c: counts.get(c, 0))[:6]
@@ -299,7 +299,7 @@ def generate_questions(db: Session, *, job_id: str | None = None, count: int = 6
         f"Genera exactamente {count} preguntas nuevas."
     )
     data = structured(
-        kind="questions", model=s.model_fast, system=prompts.QUESTIONS_SYSTEM,
+        kind="questions", model=model_for("questions"), system=prompts.QUESTIONS_SYSTEM,
         blocks=[text_block(content)], schema=schemas.QUESTIONS, max_tokens=12000,
         mock_input={"count": count, "low_categories": low, "seed": len(asked)},
     )
@@ -370,8 +370,9 @@ def simulate(db: Session, *, job_id: str | None = None, scenario_id: int) -> dic
             + (f"CONTEXTO ADICIONAL: {sc.context}\n" if sc.context and not sc.parent_id else "")
         )
         set_progress(job_id, "Proyectando futuros posibles… (1-3 minutos)")
+        model = model_for("scenario")
         data = structured(
-            kind="scenario", model=s.model_deep, system=prompts.SCENARIO_SYSTEM,
+            kind="scenario", model=model, system=prompts.SCENARIO_SYSTEM,
             blocks=[text_block(stable, cache=True), text_block(ask)], schema=schemas.SCENARIO, max_tokens=64000,
             mock_input={"situation": sc.situation, "options": sc.options, "horizon": sc.horizon},
         )
@@ -381,7 +382,7 @@ def simulate(db: Session, *, job_id: str | None = None, scenario_id: int) -> dic
         data["_used_entries"] = sorted(rel_ids)
         sc.result = data
         sc.status = "done"
-        sc.model = "mock" if is_mock() else s.model_deep
+        sc.model = "mock" if is_mock() else model
         sc.profile_id = prof.id if prof else None
         db.commit()
         return {"scenario_id": sc.id}
@@ -438,3 +439,53 @@ def normalize_scenario(d: dict) -> dict:
         "blind_spot_warning": str(d.get("blind_spot_warning", "")),
         "questions_to_reflect": [str(v) for v in d.get("questions_to_reflect", [])][:6],
     }
+
+
+# --- Transcripciones ----------------------------------------------------------
+_CHUNK = 6000  # caracteres por trozo: respuestas cortas y rápidas con Haiku
+
+
+def _chunks(text: str, size: int = _CHUNK) -> list[str]:
+    out, rest = [], text.strip()
+    while len(rest) > size:
+        cut = max(rest.rfind(". ", 0, size), rest.rfind("? ", 0, size), rest.rfind("! ", 0, size))
+        if cut < size // 2:
+            cut = rest.rfind(" ", 0, size)
+        if cut <= 0:
+            cut = size
+        out.append(rest[: cut + 1].strip())
+        rest = rest[cut + 1:].strip()
+    if rest:
+        out.append(rest)
+    return out
+
+
+def polish_transcript(text: str, *, job_id: str | None = None) -> tuple[str, str | None]:
+    """Pule una transcripción de Whisper con el modelo rápido (Haiku).
+
+    Devuelve (texto, título). Si algo falla o la respuesta se aleja demasiado del original
+    (señal de que ha resumido o inventado), se queda el trozo original: nunca se pierde nada.
+    """
+    pieces = _chunks(text)
+    model = model_for("transcript")
+    out: list[str] = []
+    title: str | None = None
+    for n, piece in enumerate(pieces, 1):
+        if len(pieces) > 1:
+            set_progress(job_id, f"Puliendo la transcripción… {n}/{len(pieces)}")
+        try:
+            data = structured(
+                kind="transcript", model=model, system=prompts.TRANSCRIPT_SYSTEM,
+                blocks=[text_block(piece)], schema=schemas.TRANSCRIPT, max_tokens=8000,
+                mock_input={"text": piece},
+            )
+            fixed = str(data.get("text") or "").strip()
+            ratio = len(fixed) / max(1, len(piece))
+            out.append(fixed if fixed and 0.8 <= ratio <= 1.25 else piece)
+            if title is None:
+                title = (str(data.get("title") or "").strip() or None)
+        except Exception:  # noqa: BLE001 — el pulido es opcional
+            out.append(piece)
+    if title:
+        title = title.strip(" .\"«»")[:120] or None
+    return "\n\n".join(out), title

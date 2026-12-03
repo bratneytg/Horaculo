@@ -6,11 +6,18 @@
 
 services:
   horaculo:
-    build: .
+    build:
+      context: .
+      args:
+        HORACULO_COMMIT: ${HORACULO_COMMIT:-}
+        HORACULO_BUILT_AT: ${HORACULO_BUILT_AT:-}
     image: horaculo:latest
     container_name: horaculo
     restart: unless-stopped
-    env_file: .env
+    env_file:
+      - .env
+      - path: .env.panel            # contraseña del panel (la crea: bash scripts/servidor.sh panel)
+        required: false
     environment:
       HORACULO_DATA_DIR: /data
       HORACULO_MASTER_KEY_FILE: /run/secrets/master_key
@@ -23,11 +30,15 @@ services:
       - anthropic_api_key
     volumes:
       - ./data:/data
+      - ./estado:/estado:ro         # resultado de las actualizaciones, para el panel
     networks:
       default:
         aliases: [horaculo-app]   # nombre al que apunta el proxy de Tailscale
     ports:
       - "127.0.0.1:${HORACULO_PORT:-8740}:8000"
+      # Panel de control (puerto de la app + 1). Solo en el propio servidor; desde fuera se entra
+      # por Tailscale (solo tu red, nunca Funnel). Con HORACULO_PANEL_BIND=0.0.0.0 también desde tu wifi.
+      - "${HORACULO_PANEL_BIND:-127.0.0.1}:${HORACULO_PANEL_PORT:-8741}:8001"
     # Endurecimiento del contenedor
     read_only: true
     tmpfs:

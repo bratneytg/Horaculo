@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Download, Fingerprint, KeyRound, Server, ShieldAlert, Smartphone, Trash2 } from "lucide-react";
 import { api } from "../api.js";
 import { appInfo, changeServer, enrollFingerprint, forgetFingerprint, inApp, saveBlob } from "../android.js";
@@ -6,7 +6,10 @@ import { useApp } from "../App.jsx";
 import { fmtDateTime, fmtNum } from "../lib.js";
 import { Modal, useToast } from "../ui.jsx";
 
-const EVENT = { device: "Huella", device_login: "Entrada con huella", login: "Inicio de sesión", setup: "Instalación", password: "Cambio de contraseña", export: "Exportación", wipe: "Borrado total" };
+const EVENT = { device: "Huella", device_login: "Entrada con huella", login: "Inicio de sesión", setup: "Instalación", password: "Cambio de contraseña", export: "Exportación", wipe: "Borrado total", panel_login: "Entrada al panel", panel_logout_all: "Panel: cerrar sesiones", panel_device_removed: "Panel: quitar móvil" };
+
+const MODEL_NAMES = { "claude-haiku-5-5": "Claude Haiku 5.5", "claude-sonnet-5-5": "Claude Sonnet 5.5", "claude-opus-5-5": "Claude Opus 5.5", "claude-fable-5-2": "Claude Fable 5.2" };
+const prettyModel = (m) => MODEL_NAMES[m] || m;
 
 export default function Settings({ onLogout }) {
   const { ai, about, reloadAbout } = useApp();
@@ -72,10 +75,11 @@ function AiStatus({ ai }) {
       <div className="row-between"><h2>Inteligencia artificial</h2>{ai.mock && <span className="badge-demo">Modo demo</span>}</div>
       <dl className="kv">
         <dt>Estado</dt><dd>{ai.mock ? "Respuestas simuladas (sin API key o HORACULO_AI_MOCK activo)" : ai.enabled ? "Conectada a la API de Claude" : "Apagada"}</dd>
-        <dt>Perfil y simulador</dt><dd>{ai.model_deep}</dd>
-        <dt>Análisis y preguntas</dt><dd>{ai.model_fast}</dd>
+        {ai.models?.map((m) => (
+          <Fragment key={m.task}><dt>{m.label}</dt><dd>{prettyModel(m.model)}</dd></Fragment>
+        ))}
         <dt>Análisis automático</dt><dd>{ai.auto_analyze ? "Sí, al guardar cada entrada" : "No"}</dd>
-        <dt>Transcripción</dt><dd>{ai.transcribe ? `Local en tu servidor (Whisper ${ai.whisper_model})` : "Desactivada"}</dd>
+        <dt>Transcripción</dt><dd>{ai.transcribe ? `Local en tu servidor (Whisper ${ai.whisper_model})${ai.polish ? ", y Haiku la puntúa" : ""}` : "Desactivada"}</dd>
         <dt>Audios</dt><dd>{ai.keep_audio ? "Se guardan cifrados" : "Se borran tras transcribir"}</dd>
         <dt>Uso este mes</dt><dd>{fmtNum(ai.month.calls)} llamadas, {fmtNum(ai.month.input_tokens + ai.month.output_tokens)} tokens, unos {ai.month.cost_usd.toFixed(2)} $</dd>
       </dl>

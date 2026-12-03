@@ -22,7 +22,7 @@ Tu oráculo personal. Una app web privada que vive en tu servidor y aprende de t
 | **Simulador** | Situación + opciones + horizonte (1 mes a 5 años). Árbol de futuros, factores clave, caminos con escenarios desplegables, recomendación con primeros pasos convertibles en misiones y "profundizar desde aquí" para encadenar simulaciones. Se puede plantear por voz. |
 | **Misiones** | Tablero por hacer / en marcha / cumplidas con XP según dificultad. |
 | **Línea de vida** | El río de tu vida: relatos por etapa y cómo los vives hoy. |
-| **Ajustes** | Datos sobre ti, estado y coste de la IA, sesiones, registro de accesos, contraseña, móviles con huella, exportar y borrar todo. |
+| **Ajustes** | Datos sobre ti, modelos en uso, estado y coste de la IA, sesiones, registro de accesos, contraseña, móviles con huella, exportar y borrar todo. |
 
 ## Seguridad
 
@@ -161,6 +161,49 @@ Releases. Para que se instale encima de la anterior sin desinstalar, la APK tien
 la misma clave: créala una vez con `./scripts/android-signing.sh` (necesita `gh auth login`). Hasta entonces
 las APK van firmadas con una clave temporal y para actualizar hay que desinstalar antes.
 
+## Panel de control
+
+Un panel aparte, en el **puerto de la app + 1 (8741)** y con su propia contraseña, parecido a los de EConsultor y
+ModaNet. Corre dentro del mismo contenedor que la app, así que usa la misma base de datos y las mismas colas de
+trabajo. Nunca enseña el contenido de tus relatos: solo estado, recuentos y metadatos.
+
+```bash
+bash scripts/servidor.sh panel            # lo enciende y te da la dirección y la contraseña
+bash scripts/servidor.sh panel clave      # contraseña nueva
+bash scripts/servidor.sh panel wifi       # abrirlo también desde tu wifi (http://IP-DEL-SERVIDOR:8741)
+bash scripts/servidor.sh panel local      # volver a solo Tailscale
+bash scripts/servidor.sh bd               # comprobación completa de la base de datos desde la terminal
+```
+
+Se abre en `https://horaculo.<tu-red>.ts.net:8741` desde los dispositivos con Tailscale (tu PC). **No está en
+internet**: Funnel solo abre el 443 de la app, y el 8741 se queda dentro de tu red privada.
+
+Qué tiene:
+- **Estado de un vistazo**: base de datos, entradas, IA del mes, trabajos, accesos fallidos, carga del servidor.
+- **Base de datos**: archivo, tamaño, tiempo de respuesta, prueba de escritura, modo WAL, que la clave maestra
+  sea la de esa base de datos y una *comprobación completa* (integridad del archivo y descifrado de una muestra
+  de cada columna cifrada).
+- **IA**: qué modelo hace cada tarea (se cambia sin reiniciar), pulido de transcripciones, probar la clave,
+  gasto diario de 30 días y gasto por tarea y por modelo.
+- **Trabajos**: lo que está en marcha, los últimos errores, reintentar audios fallidos y analizar entradas pendientes.
+- **Voz y actualizaciones**: modelo de Whisper y resultado de la última actualización automática.
+- **Seguridad**: sesiones abiertas (y cerrarlas todas), móviles con huella (y quitarlos), últimos accesos.
+
+Seguridad del panel: contraseña de 30 caracteres en `.env.panel` (permisos 600, fuera de Git), bloqueo de
+15 minutos tras 5 fallos, sesión de 12 h que se pierde al reiniciar, protección CSRF y CSP sin recursos externos.
+
+## Modelos de Claude
+
+| Tarea | Modelo | Por qué |
+|---|---|---|
+| Análisis de cada entrada, preguntas, pulido de transcripciones | **Haiku 5.5** | Se usa a diario; es rápido y unas 40 veces más barato que Opus |
+| Perfil psicológico | **Opus 5.5** | Lee todo tu archivo, busca contradicciones y contraevidencia; aquí se nota la calidad |
+| Simulador | **Opus 5.5** | Es la función estrella y se usa pocas veces. Sonnet cuesta la mitad si prefieres ahorrar |
+
+La transcripción en sí la hace Whisper en tu servidor (el audio nunca sale de casa). Después, Haiku solo le
+pone puntuación y párrafos y propone un título; si su texto se aleja del original, se queda el de Whisper.
+Todo se cambia en el panel, sin reiniciar.
+
 ## Mantenimiento
 
 **Actualizaciones automáticas** (como en EConsultor):
@@ -199,8 +242,12 @@ móviles vinculados (no tus datos) y te deja repetir la instalación con el toke
 | Variable | Por defecto | Para qué |
 |---|---|---|
 | `HORACULO_PORT` | `8740` | Puerto local (solo 127.0.0.1) |
+| `HORACULO_PANEL_PORT` | `8741` | Puerto del panel (lo fija `servidor.sh panel`: el de la app + 1) |
+| `HORACULO_PANEL_BIND` | `127.0.0.1` | `0.0.0.0` para abrir el panel en tu wifi |
+| `HORACULO_MODEL_FAST` | `claude-haiku-5-5` | Recogida: análisis por entrada, preguntas y pulido de transcripciones |
 | `HORACULO_MODEL_DEEP` | `claude-opus-5-5` | Perfil y simulador |
-| `HORACULO_MODEL_FAST` | `claude-sonnet-5-5` | Análisis por entrada y preguntas |
+| `HORACULO_MODEL_PROFILE` / `HORACULO_MODEL_SCENARIO` | vacío | Un modelo distinto solo para esa tarea |
+| `HORACULO_POLISH_TRANSCRIPTS` | `true` | Pulir las transcripciones con Haiku |
 | `HORACULO_AUTO_ANALYZE` | `true` | Analizar cada entrada al guardarla |
 | `HORACULO_AI_MOCK` | `false` | Respuestas simuladas (demo) |
 | `HORACULO_TRANSCRIBE` | `true` | Transcripción local |
@@ -211,7 +258,7 @@ móviles vinculados (no tus datos) y te deja repetir la instalación con el toke
 | `HORACULO_ALLOWED_ORIGINS` | vacío | Orígenes extra si tu proxy reescribe `Host` |
 | `HORACULO_TZ` | `Europe/Berlin` | Zona horaria para rachas |
 
-**Coste orientativo**: analizar una entrada con Sonnet cuesta céntimos; un perfil completo con Opus sobre
+**Coste orientativo**: analizar una entrada con Haiku cuesta décimas de céntimo; un perfil completo con Opus sobre
 50 relatos, del orden de 0,30-0,80 $ (depende de cuánto razone el modelo). En Ajustes ves el gasto estimado del mes.
 
 ## Desarrollo

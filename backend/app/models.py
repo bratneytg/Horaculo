@@ -111,6 +111,7 @@ class AudioClip(Base):
     duration: Mapped[float | None] = mapped_column(Float, nullable=True)
     has_file: Mapped[bool] = mapped_column(Boolean, default=True)
     transcript: Mapped[str | None] = mapped_column(EncryptedText("audio.transcript"), nullable=True)
+    title: Mapped[str | None] = mapped_column(EncryptedText("audio.title"), nullable=True)  # propuesto por Haiku
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("entries.id", ondelete="SET NULL"), nullable=True)
     # Si viene relleno, al terminar la transcripción el servidor guarda la entrada él solo

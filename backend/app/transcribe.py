@@ -60,6 +60,21 @@ def _get_model():
         return _model
 
 
+def _polish(raw: str, job_id: str | None) -> tuple[str, str | None]:
+    """Puntuación y párrafos con Haiku (si hay IA y está activado). Nunca hace fallar la transcripción."""
+    from .ai import models_cfg
+    from .ai.services import polish_transcript
+
+    if not get_settings().ai_enabled or not models_cfg.current()["polish"]:
+        return raw, None
+    set_progress(job_id, "Puliendo la transcripción…")
+    try:
+        return polish_transcript(raw, job_id=job_id)
+    except Exception:  # noqa: BLE001
+        log.exception("No se pudo pulir la transcripción; se guarda tal cual")
+        return raw, None
+
+
 def transcribe_clip(db: Session, *, job_id: str | None = None, clip_id: str) -> dict:
     s = get_settings()
     clip = db.get(AudioClip, clip_id)
@@ -89,10 +104,11 @@ def transcribe_clip(db: Session, *, job_id: str | None = None, clip_id: str) -> 
             parts.append(seg.text.strip())
             if info.duration:
                 set_progress(job_id, f"Transcribiendo… {min(99, int(100 * seg.end / info.duration))}%")
-        clip.transcript = " ".join(p for p in parts if p).strip()
+        raw = " ".join(p for p in parts if p).strip()
         clip.duration = float(info.duration or 0)
-        if not clip.transcript:
+        if not raw:
             raise JobError("No se ha reconocido voz en el audio (se conserva para que puedas reintentarlo).")
+        clip.transcript, clip.title = _polish(raw, job_id)
         clip.status = "done"
         clip.error = None
         if not s.keep_audio:
@@ -104,7 +120,10 @@ def transcribe_clip(db: Session, *, job_id: str | None = None, clip_id: str) -> 
             set_progress(job_id, "Guardando tu entrada…")
             from .routers.entries import EntryIn, save_entry
 
-            entry, _ = save_entry(db, EntryIn(**{**clip.auto_entry, "body": clip.transcript, "audio_id": clip.id}))
+            data = {**clip.auto_entry, "body": clip.transcript, "audio_id": clip.id}
+            if not data.get("title") and clip.title:
+                data["title"] = clip.title
+            entry, _ = save_entry(db, EntryIn(**data))
             result["entry_id"] = entry.id
         return result
     except Exception as exc:

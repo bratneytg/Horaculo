@@ -20,7 +20,17 @@ def _rng(*parts: object) -> random.Random:
 
 
 def respond(kind: str, inp: dict) -> dict:
-    return {"entry": _entry, "profile": _profile, "questions": _questions, "scenario": _scenario}[kind](inp)
+    return {"entry": _entry, "profile": _profile, "questions": _questions, "scenario": _scenario,
+            "transcript": _transcript}[kind](inp)
+
+
+def _transcript(inp: dict) -> dict:
+    text = (inp.get("text") or "").strip()
+    if text:
+        text = text[0].upper() + text[1:]
+        if text[-1] not in ".!?…":
+            text += "."
+    return {"text": text, "title": " ".join(text.split()[:6]).rstrip(".,;:")}
 
 
 def _entry(inp: dict) -> dict:

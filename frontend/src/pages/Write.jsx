@@ -226,6 +226,7 @@ export function Composer({ kind, question, withVoice, initialCategory, initialCl
       if (c.transcript) {
         setBody(c.transcript);
         setAudioId(c.id);
+        if (c.title && kind !== "question") setTitle((t) => t || c.title);
       }
     }).catch(() => {});
   }, [initialClip]);
@@ -290,8 +291,9 @@ export function Composer({ kind, question, withVoice, initialCategory, initialCl
             hint={autoEntry
               ? "Elige antes el área y los datos de la derecha: se guardará con ellos. Podrás editarla después."
               : question ? "Responde en voz alta. Al terminar, revisa la transcripción antes de guardar." : undefined}
-            onTranscript={(text, id) => {
+            onTranscript={(text, id, _duration, suggested) => {
               setBody((b) => (b ? b.trimEnd() + "\n\n" : "") + text);
+              if (suggested && kind !== "question") setTitle((t) => t || suggested);
               setAudioId(id);
               setShowRecorder(false);
             }}

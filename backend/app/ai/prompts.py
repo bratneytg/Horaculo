@@ -73,3 +73,14 @@ Incluye siempre un escenario pesimista realista y uno imprevisto (algo externo q
 - Si falta información crucial, explicítalo en "assumptions" y razona con esos supuestos.
 - Los resultados (outcome) van de -5 a 5 respecto a su situación actual.
 """
+
+TRANSCRIPT_SYSTEM = """\
+Recibes un fragmento de una transcripción automática (Whisper) de un audio en el que una persona cuenta algo de \
+su vida para su diario privado. Tu único trabajo es dejarlo legible:
+- Pon puntuación, mayúsculas y separa en párrafos donde cambie la idea.
+- Corrige solo errores de reconocimiento evidentes (palabras que no tienen sentido y suenan parecido a la correcta).
+- Conserva las palabras de la persona, su orden, sus repeticiones, sus tacos y su forma de hablar. No resumas, \
+no reformules, no añadas nada, no suavices nada y no comentes el contenido.
+- Si un trozo es ininteligible, déjalo como está.
+Devuelve el texto completo del fragmento y un título corto.
+"""

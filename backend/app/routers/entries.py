@@ -106,6 +106,12 @@ def list_entries(category: str | None = None, kind: str | None = None, q: str | 
 
 @router.post("")
 def create_entry(body: EntryIn, db: Session = Depends(get_db), user: User = Depends(require_user)):
+    e, job_id = save_entry(db, body)
+    return {"entry": entry_out(e), "job_id": job_id, "xp_gained": e.xp}
+
+
+def save_entry(db: Session, body: EntryIn) -> tuple[Entry, str | None]:
+    """Crea la entrada, marca la pregunta como respondida, enlaza el audio y lanza el análisis."""
     words = len(re.findall(r"\w+", body.body))
     e = Entry(kind=body.kind, category=body.category, period=body.period, intensity=body.intensity,
               valence=body.valence, private=body.private, title=body.title or None, question=body.question,
@@ -124,8 +130,7 @@ def create_entry(body: EntryIn, db: Session = Depends(get_db), user: User = Depe
         if clip:
             clip.entry_id = e.id
     db.commit()
-    job_id = _maybe_analyze(db, e)
-    return {"entry": entry_out(e), "job_id": job_id, "xp_gained": e.xp}
+    return e, _maybe_analyze(db, e)
 
 
 @router.get("/{entry_id}")

@@ -56,6 +56,17 @@ class MainActivity : AppCompatActivity() {
         fileCallback = null
     }
 
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    /** Android 13+: pedir una vez permiso para la notificación de "tarea en curso". */
+    fun askNotificationPermissionOnce() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        if (prefs.getBoolean("asked_notifications", false)) return
+        prefs.edit().putBoolean("asked_notifications", true).apply()
+        notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         pendingPermission?.let {
             if (granted) it.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else it.deny()
@@ -290,6 +301,13 @@ class MainActivity : AppCompatActivity() {
     fun callback(id: String, result: JSONObject) {
         // JSONObject.quote produce un literal JS seguro
         web.evaluateJavascript("window.__horaculoCallback && window.__horaculoCallback(${JSONObject.quote(id)}, ${JSONObject.quote(result.toString())})", null)
+    }
+
+    override fun onDestroy() {
+        // Si se cierra la app del todo, no dejamos el servicio colgado (lo que ya se subió
+        // sigue en el servidor y aparece en "Audios pendientes")
+        if (!isChangingConfigurations) KeepAliveService.stop(this)
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

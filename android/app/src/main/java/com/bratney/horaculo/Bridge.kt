@@ -95,6 +95,23 @@ class Bridge(private val activity: MainActivity) {
         }
     }
 
+    /** La web avisa de lo que está haciendo (grabar, subir). Lista vacía = nada en curso. */
+    @JavascriptInterface
+    fun setBusy(json: String) {
+        if (!allowed()) return
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return
+        val labels = o.optJSONArray("labels")
+        val list = (0 until (labels?.length() ?: 0)).map { labels!!.optString(it) }.filter { it.isNotBlank() }
+        val mic = o.optBoolean("mic", false)
+        activity.runOnUiThread {
+            if (list.isEmpty()) KeepAliveService.stop(activity)
+            else {
+                activity.askNotificationPermissionOnce()
+                KeepAliveService.update(activity, list.joinToString(" · ").take(120) + "…", mic)
+            }
+        }
+    }
+
     @JavascriptInterface
     fun changeServer() {
         if (allowed()) activity.runOnUiThread { activity.showSetup(resetDevice = true) }

@@ -97,3 +97,42 @@ export async function saveBlob(blob, filename) {
   a.click();
   URL.revokeObjectURL(a.href);
 }
+
+// ---------- Trabajo en curso (grabar, subir, transcribir) ----------
+// En la app Android activa un servicio en primer plano (notificación) para que Android no pare
+// la grabación ni la subida al apagar la pantalla o cambiar de app. En el navegador, pide que la
+// pantalla no se apague y avisa si cierras la pestaña a medias.
+const busy = new Map(); // id -> {label, mic}
+let wakeLock = null;
+
+function syncBusy() {
+  const tasks = [...busy.values()];
+  if (inApp && B.setBusy) {
+    B.setBusy(JSON.stringify({ labels: tasks.map((t) => t.label), mic: tasks.some((t) => t.mic) }));
+  } else if (typeof navigator !== "undefined" && navigator.wakeLock) {
+    if (tasks.length && !wakeLock) {
+      navigator.wakeLock.request("screen").then((l) => { wakeLock = l; }).catch(() => {});
+    } else if (!tasks.length && wakeLock) {
+      wakeLock.release().catch(() => {});
+      wakeLock = null;
+    }
+  }
+}
+
+export function busyStart(id, label, { mic = false } = {}) {
+  busy.set(id, { label, mic });
+  syncBusy();
+}
+
+export function busyEnd(id) {
+  if (busy.delete(id)) syncBusy();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeunload", (e) => {
+    if (!inApp && busy.size) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+}

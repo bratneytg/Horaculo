@@ -91,13 +91,22 @@ def transcribe_clip(db: Session, *, job_id: str | None = None, clip_id: str) -> 
                 set_progress(job_id, f"Transcribiendo… {min(99, int(100 * seg.end / info.duration))}%")
         clip.transcript = " ".join(p for p in parts if p).strip()
         clip.duration = float(info.duration or 0)
+        if not clip.transcript:
+            raise JobError("No se ha reconocido voz en el audio (se conserva para que puedas reintentarlo).")
         clip.status = "done"
         clip.error = None
         if not s.keep_audio:
             delete_audio(clip_id)
             clip.has_file = False
         db.commit()
-        return {"clip_id": clip_id}
+        result = {"clip_id": clip_id}
+        if clip.auto_entry and not clip.entry_id:
+            set_progress(job_id, "Guardando tu entrada…")
+            from .routers.entries import EntryIn, save_entry
+
+            entry, _ = save_entry(db, EntryIn(**{**clip.auto_entry, "body": clip.transcript, "audio_id": clip.id}))
+            result["entry_id"] = entry.id
+        return result
     except Exception as exc:
         clip.status = "error"
         clip.error = str(exc)[:300] if isinstance(exc, JobError) else "No se pudo transcribir el audio."

@@ -1,13 +1,18 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+import json
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import ValidationError
+from sqlalchemy import select
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from .. import jobs
 from ..config import get_settings
 from ..db import get_db
-from ..models import AudioClip
+from ..models import AudioClip, now
 from ..security import require_user
 from ..transcribe import delete_audio, load_audio, store_audio, transcribe_clip
 
@@ -25,12 +30,29 @@ def _looks_like_audio(head: bytes) -> bool:
 
 def clip_out(c: AudioClip) -> dict:
     return {"id": c.id, "status": c.status, "transcript": c.transcript, "error": c.error,
-            "duration": c.duration, "has_file": c.has_file, "entry_id": c.entry_id, "created_at": c.created_at}
+            "duration": c.duration, "has_file": c.has_file, "entry_id": c.entry_id, "created_at": c.created_at,
+            "auto": c.auto_entry is not None}
+
+
+@router.get("/pending")
+def pending(db: Session = Depends(get_db)):
+    """Audios de los últimos 7 días que aún no son entrada: en curso o transcritos sin guardar."""
+    rows = db.scalars(select(AudioClip).where(AudioClip.entry_id.is_(None), AudioClip.created_at > now() - timedelta(days=7))
+                      .order_by(AudioClip.created_at.desc())).all()
+    return [clip_out(c) for c in rows if c.status != "error" or c.has_file]
 
 
 @router.post("")
-async def upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def upload(file: UploadFile = File(...), auto_entry: str | None = Form(None), db: Session = Depends(get_db)):
     s = get_settings()
+    auto = None
+    if auto_entry:
+        from .entries import EntryIn
+        try:
+            # Se valida ya con un cuerpo provisional: el de verdad será la transcripción
+            auto = EntryIn(**{**json.loads(auto_entry), "body": "-"}).model_dump(exclude={"body", "audio_id"})
+        except (ValueError, ValidationError) as exc:
+            raise HTTPException(422, f"Datos de la entrada no válidos: {exc}") from exc
     mime = (file.content_type or "").split(";")[0].strip().lower()
     if mime not in ALLOWED:
         raise HTTPException(415, f"Formato no admitido ({mime or 'desconocido'})")
@@ -40,7 +62,7 @@ async def upload(file: UploadFile = File(...), db: Session = Depends(get_db)):
         raise HTTPException(413, f"El audio supera {s.max_audio_mb} MB")
     if len(data) < 64 or not _looks_like_audio(data[:16]):
         raise HTTPException(415, "El fichero no parece un audio válido")
-    clip = AudioClip(mime=mime, size=len(data))
+    clip = AudioClip(mime=mime, size=len(data), auto_entry=auto)
     db.add(clip)
     db.flush()
     store_audio(clip.id, data)

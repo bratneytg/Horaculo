@@ -35,7 +35,7 @@ export default function Write() {
       </div>
       {mode === "pregunta" && <QuestionMode params={params} />}
       {mode === "relato" && <Composer kind="story" initialCategory={params.get("cat")} />}
-      {mode === "voz" && <VoiceMode initialCategory={params.get("cat")} />}
+      {mode === "voz" && <VoiceMode initialCategory={params.get("cat")} clipId={params.get("clip")} />}
     </div>
   );
 }
@@ -155,11 +155,53 @@ function QuestionMode({ params }) {
   );
 }
 
-function VoiceMode({ initialCategory }) {
-  return <Composer kind="audio" withVoice initialCategory={initialCategory} />;
+function VoiceMode({ initialCategory, clipId }) {
+  return (
+    <div className="stack" style={{ gap: 24 }}>
+      <PendingAudios current={clipId} />
+      <Composer key={clipId || "nuevo"} kind="audio" withVoice={!clipId} initialCategory={initialCategory} initialClip={clipId} />
+    </div>
+  );
 }
 
-export function Composer({ kind, question, withVoice, initialCategory, onSaved, onCancel }) {
+// Audios que se subieron pero aún no son entrada (por ejemplo, si cerraste la app mientras se transcribían)
+function PendingAudios({ current }) {
+  const [items, setItems] = useState([]);
+  const navigate = useNavigate();
+  useEffect(() => {
+    let alive = true;
+    const load = () => api.get("/api/audio/pending").then((r) => alive && setItems(r)).catch(() => {});
+    load();
+    const t = setInterval(load, 5000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+  // Los de guardado automático solo se muestran aquí si fallaron (para reintentar)
+  const list = items.filter((c) => c.id !== current && (!c.auto || c.status === "error"));
+  const inFlight = items.filter((c) => c.auto && c.status !== "error");
+  if (!list.length && !inFlight.length) return null;
+  return (
+    <div className="plate plate-tight stack-sm">
+      <h3 style={{ fontSize: "1.05rem" }}>Audios pendientes</h3>
+      {inFlight.map((c) => (
+        <div key={c.id} className="row small muted"><div className="spinner" style={{ width: 14, height: 14 }} /> Transcribiendo un audio; se guardará solo al terminar.</div>
+      ))}
+      {list.map((c) => (
+        <div key={c.id} className="row-between small">
+          <span className="muted" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {c.status === "done" ? `«${(c.transcript || "").slice(0, 90)}»` : c.status === "error" ? `No se pudo transcribir: ${c.error || ""}` : "Transcribiendo…"}
+          </span>
+          {c.status === "done" && <button className="btn btn-sm" onClick={() => navigate(`/escribir?modo=voz&clip=${c.id}`)}>Revisar y guardar</button>}
+          {c.status === "error" && c.has_file && (
+            <button className="btn btn-sm" onClick={() => api.post(`/api/audio/${c.id}/retry`).catch(() => {})}>Reintentar</button>
+          )}
+          <button className="btn btn-sm btn-ghost" aria-label="Descartar" onClick={() => api.del(`/api/audio/${c.id}`).then(() => setItems((x) => x.filter((y) => y.id !== c.id)))}>Descartar</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Composer({ kind, question, withVoice, initialCategory, initialClip, onSaved, onCancel }) {
   const [body, setBody] = useState("");
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState(initialCategory && CATEGORIES[initialCategory] ? initialCategory : "otros");
@@ -171,10 +213,34 @@ export function Composer({ kind, question, withVoice, initialCategory, onSaved, 
   const [audioId, setAudioId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [showRecorder, setShowRecorder] = useState(!!withVoice);
+  const [autoSave, setAutoSave] = useState(true);
   const toast = useToast();
   const { track } = useJobs();
   const navigate = useNavigate();
   const words = useMemo(() => (body.match(/\S+/g) || []).length, [body]);
+
+  // Retomar un audio que se transcribió mientras no estabas
+  useEffect(() => {
+    if (!initialClip) return;
+    api.get(`/api/audio/${initialClip}`).then((c) => {
+      if (c.transcript) {
+        setBody(c.transcript);
+        setAudioId(c.id);
+      }
+    }).catch(() => {});
+  }, [initialClip]);
+
+  const autoEntry = autoSave && !body.trim() ? {
+    kind: kind === "question" ? "question" : "audio", category, period, intensity, valence, private: priv,
+    title: title.trim() || null, question: question?.text || null, question_id: question?.id || null,
+    tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
+  } : null;
+
+  const onAutoSaved = (entryId) => {
+    toast("Tu audio se ha transcrito y guardado.", "xp");
+    if (onSaved) onSaved({ id: entryId });
+    else navigate(`/diario/${entryId}`);
+  };
 
   useEffect(() => {
     if (!body) return;
@@ -213,15 +279,24 @@ export function Composer({ kind, question, withVoice, initialCategory, onSaved, 
   return (
     <div className="composer">
       <div className="stack">
-        {showRecorder && (
+        {showRecorder && (<>
+          {!body.trim() && <label className="switch" style={{ justifySelf: "center" }}>
+            <input type="checkbox" checked={autoSave} onChange={(e) => setAutoSave(e.target.checked)} />
+            <span>Guardar sola al terminar de transcribir (puedes salir de la app)</span>
+          </label>}
           <Recorder
-            hint={question ? "Responde en voz alta. Al terminar, revisa la transcripción antes de guardar." : undefined}
+            autoEntry={autoEntry}
+            onAutoSaved={onAutoSaved}
+            hint={autoEntry
+              ? "Elige antes el área y los datos de la derecha: se guardará con ellos. Podrás editarla después."
+              : question ? "Responde en voz alta. Al terminar, revisa la transcripción antes de guardar." : undefined}
             onTranscript={(text, id) => {
               setBody((b) => (b ? b.trimEnd() + "\n\n" : "") + text);
               setAudioId(id);
               setShowRecorder(false);
             }}
           />
+        </>
         )}
         {kind !== "question" && (
           <label className="field">

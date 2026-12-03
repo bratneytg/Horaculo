@@ -199,3 +199,49 @@ def test_additive_migration_adds_new_columns(tmp_path):
     cols = {r[1] for r in con.execute("PRAGMA table_info(questions)")}
     assert "from_entry_id" in cols
     assert con.execute("SELECT count(*) FROM questions").fetchone()[0] == 1  # los datos siguen ahí
+
+
+def test_audio_auto_entry_survives_leaving_the_app(authed, monkeypatch):
+    """Subes el audio con auto_entry y cierras la app: el servidor transcribe y guarda la entrada solo."""
+    import json
+    from types import SimpleNamespace
+
+    import app.config
+    import app.transcribe as tr
+
+    monkeypatch.setattr(app.config.get_settings(), "transcribe", True)
+
+    class FakeModel:
+        def transcribe(self, path, **kw):
+            return iter([SimpleNamespace(text=" Mi abuela me enseñó a leer.", end=1.0)]), SimpleNamespace(duration=1.0)
+
+    monkeypatch.setattr(tr, "_get_model", lambda: FakeModel())
+    q = authed.get("/api/questions/next").json()["items"][0]
+    meta = {"kind": "question", "category": q["category"], "period": "infancia", "question_id": q["id"], "intensity": 4}
+    audio = b"\x1a\x45\xdf\xa3" + b"x" * 300
+    r = authed.post("/api/audio", files={"file": ("a.webm", audio, "audio/webm")}, data={"auto_entry": json.dumps(meta)})
+    assert r.status_code == 200, r.text
+    j = wait_job(authed, r.json()["job_id"])
+    assert j["status"] == "done" and j["result"]["entry_id"], j
+    e = authed.get(f"/api/entries/{j['result']['entry_id']}").json()
+    assert e["body"] == "Mi abuela me enseñó a leer." and e["kind"] == "question" and e["question"] == q["text"]
+    assert e["audio"]["id"] == r.json()["clip"]["id"]
+    assert all(c["id"] != r.json()["clip"]["id"] for c in authed.get("/api/audio/pending").json())
+    # datos de entrada no válidos se rechazan antes de subir nada
+    bad = authed.post("/api/audio", files={"file": ("a.webm", audio, "audio/webm")}, data={"auto_entry": '{"category": "nope"}'})
+    assert bad.status_code == 422
+
+
+def test_pending_audio_without_auto_entry(authed, monkeypatch):
+    from types import SimpleNamespace
+
+    import app.config
+    import app.transcribe as tr
+
+    monkeypatch.setattr(app.config.get_settings(), "transcribe", True)
+    monkeypatch.setattr(tr, "_get_model", lambda: SimpleNamespace(
+        transcribe=lambda p, **k: (iter([SimpleNamespace(text="hola", end=1.0)]), SimpleNamespace(duration=1.0))))
+    r = authed.post("/api/audio", files={"file": ("a.webm", b"\x1a\x45\xdf\xa3" + b"y" * 300, "audio/webm")})
+    wait_job(authed, r.json()["job_id"])
+    pend = authed.get("/api/audio/pending").json()
+    assert pend[0]["id"] == r.json()["clip"]["id"] and pend[0]["transcript"] == "hola"

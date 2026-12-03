@@ -149,6 +149,13 @@ dejarte entrar, te manda un reto de un solo uso que el móvil firma. Es decir: h
 capturas de pantalla, no tiene copias de seguridad en la nube, solo acepta HTTPS con certificados válidos y
 no carga ninguna web que no sea la de tu servidor. Si pierdes el móvil, quítalo en Ajustes.
 
+**Segundo plano**: mientras grabas o subes un audio, la app muestra una notificación ("Grabando un audio",
+"Subiendo tu audio") y sigue funcionando aunque apagues la pantalla o cambies de app. Con la opción
+"Guardar sola al terminar de transcribir" (activada por defecto), en cuanto el audio está subido puedes cerrar
+la app: el servidor lo transcribe, guarda la entrada y la analiza. Si algo queda a medias, aparece en
+Escribir → Por voz → Audios pendientes. El análisis, el perfil y las simulaciones siempre corren en el
+servidor, así que tampoco se paran al salir de la app.
+
 **Actualizaciones**: cada cambio en `android/` compila una APK nueva en GitHub Actions y la publica en
 Releases. Para que se instale encima de la anterior sin desinstalar, la APK tiene que ir siempre firmada con
 la misma clave: créala una vez con `./scripts/android-signing.sh` (necesita `gh auth login`). Hasta entonces

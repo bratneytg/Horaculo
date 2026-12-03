@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Pause, Play, Square, Upload } from "lucide-react";
-import { api, waitJob } from "../api.js";
+import { api, sleep, waitJob } from "../api.js";
+import { busyEnd, busyStart } from "../android.js";
 import { cx } from "../lib.js";
 
 function pickMime() {
@@ -17,7 +18,11 @@ const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math
  * Graba audio en el navegador, lo sube cifrado al servidor y devuelve la transcripción
  * (hecha en tu propio servidor con Whisper; el audio no sale de casa).
  */
-export default function Recorder({ onTranscript, hint }) {
+/**
+ * autoEntry: si se pasa, el servidor guarda la entrada solo al terminar la transcripción
+ * (con esos datos), así que puedes cerrar la app en cuanto el audio está subido.
+ */
+export default function Recorder({ onTranscript, hint, autoEntry, onAutoSaved }) {
   const [state, setState] = useState("idle"); // idle | recording | paused | working | error
   const [secs, setSecs] = useState(0);
   const [progress, setProgress] = useState("");
@@ -30,10 +35,14 @@ export default function Recorder({ onTranscript, hint }) {
   const analyser = useRef(null);
   const timer = useRef(0);
   const fileInput = useRef(null);
+  const busyId = useRef("rec-" + Math.random().toString(36).slice(2));
+  // Tiempo real (los temporizadores se ralentizan con la pantalla apagada)
+  const elapsedMs = useRef(0);
+  const resumedAt = useRef(0);
 
   const canRecord = typeof window !== "undefined" && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined";
 
-  useEffect(() => () => cleanup(), []);
+  useEffect(() => () => { cleanup(); busyEnd(busyId.current); }, []);
 
   function cleanup() {
     cancelAnimationFrame(raf.current);
@@ -96,22 +105,31 @@ export default function Recorder({ onTranscript, hint }) {
       r.start(1000);
       rec.current = r;
       setSecs(0);
-      timer.current = setInterval(() => setSecs((x) => x + (rec.current?.state === "recording" ? 1 : 0)), 1000);
+      elapsedMs.current = 0;
+      resumedAt.current = Date.now();
+      timer.current = setInterval(() => {
+        const running = rec.current?.state === "recording" ? Date.now() - resumedAt.current : 0;
+        setSecs(Math.floor((elapsedMs.current + running) / 1000));
+      }, 500);
+      busyStart(busyId.current, "Grabando un audio", { mic: true });
       setState("recording");
       draw();
     } catch (e) {
       setErr(e?.name === "NotAllowedError" ? "Has denegado el micrófono. Permítelo en el navegador para grabar." : "No se pudo abrir el micrófono.");
       setState("error");
       cleanup();
+      busyEnd(busyId.current);
     }
   }
 
   function pause() {
     if (rec.current?.state === "recording") {
       rec.current.pause();
+      elapsedMs.current += Date.now() - resumedAt.current;
       setState("paused");
     } else if (rec.current?.state === "paused") {
       rec.current.resume();
+      resumedAt.current = Date.now();
       setState("recording");
     }
   }
@@ -124,21 +142,42 @@ export default function Recorder({ onTranscript, hint }) {
   async function upload(blob, type) {
     setState("working");
     setProgress("Subiendo audio cifrado…");
+    busyStart(busyId.current, "Subiendo tu audio");
     try {
       const ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : type.includes("mpeg") ? "mp3" : type.includes("wav") ? "wav" : "webm";
-      const fd = new FormData();
-      fd.append("file", blob, `grabacion.${ext}`);
-      const r = await api.upload("/api/audio", fd);
-      await waitJob(r.job_id, setProgress, { interval: 1500 });
-      const clip = await api.get(`/api/audio/${r.clip.id}`);
-      if (!clip.transcript) throw new Error("No se ha reconocido voz en el audio.");
-      onTranscript(clip.transcript, clip.id, clip.duration);
+      let r;
+      // Reintentos: al cambiar de wifi a datos la subida puede cortarse
+      for (let intento = 1; ; intento++) {
+        const fd = new FormData();
+        fd.append("file", blob, `grabacion.${ext}`);
+        if (autoEntry) fd.append("auto_entry", JSON.stringify(autoEntry));
+        try {
+          r = await api.upload("/api/audio", fd);
+          break;
+        } catch (e) {
+          if (e.status !== 0 || intento >= 4) throw e;
+          setProgress(`Sin conexión; reintentando (${intento}/3)…`);
+          await sleep(3000 * intento);
+        }
+      }
+      // A partir de aquí todo ocurre en el servidor: el móvil ya no hace falta
+      busyEnd(busyId.current);
+      if (autoEntry) setProgress("Subido. Puedes salir de la app: se transcribirá y se guardará solo.");
+      const job = await waitJob(r.job_id, (p) => setProgress(autoEntry ? `Subido, puedes salir. ${p}` : p), { interval: 1500 });
+      if (job.result?.entry_id) {
+        onAutoSaved?.(job.result.entry_id);
+      } else {
+        const clip = await api.get(`/api/audio/${r.clip.id}`);
+        if (!clip.transcript) throw new Error("No se ha reconocido voz en el audio.");
+        onTranscript(clip.transcript, clip.id, clip.duration);
+      }
       setState("idle");
       setSecs(0);
     } catch (e) {
       setErr(e.message);
       setState("error");
     } finally {
+      busyEnd(busyId.current);
       setProgress("");
     }
   }

@@ -113,6 +113,9 @@ class AudioClip(Base):
     transcript: Mapped[str | None] = mapped_column(EncryptedText("audio.transcript"), nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     entry_id: Mapped[int | None] = mapped_column(ForeignKey("entries.id", ondelete="SET NULL"), nullable=True)
+    # Si viene relleno, al terminar la transcripción el servidor guarda la entrada él solo
+    # (puedes cerrar la app nada más subir el audio).
+    auto_entry: Mapped[dict | None] = mapped_column(EncryptedJSON("audio.auto_entry"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 

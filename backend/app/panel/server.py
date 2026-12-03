@@ -101,16 +101,27 @@ def require_panel(request: Request) -> None:
         raise HTTPException(401, "Sesión no iniciada")
 
 
+def _hostname(host: str) -> str | None:
+    return urlparse("//" + host.strip()).hostname
+
+
 def _check_origin(request: Request) -> None:
     if request.headers.get("x-panel") != "1":
         raise HTTPException(403, "Petición rechazada")
     origin = request.headers.get("origin")
     if origin and origin != "null":
-        allowed = {(request.headers.get("host") or "").strip()}
+        # Se compara el nombre del equipo, sin el puerto. Tailscale reescribe la cabecera Host
+        # (llega "horaculo-app:8001"), así que también vale el nombre público de Horaculo
+        # (HORACULO_ALLOWED_ORIGINS, lo rellena servidor.sh publicar) en cualquier puerto.
+        hosts = {_hostname(request.headers.get("host") or "")}
         if request.headers.get("x-forwarded-host"):
-            allowed.add(request.headers["x-forwarded-host"].split(",")[0].strip())
-        if urlparse(origin).netloc not in allowed:
-            raise HTTPException(403, "Origen no permitido")
+            hosts.add(_hostname(request.headers["x-forwarded-host"].split(",")[0]))
+        hosts |= {urlparse(o.strip()).hostname for o in get_settings().allowed_origins.split(",") if o.strip()}
+        hosts.discard(None)
+        hosts.discard("")
+        if urlparse(origin).hostname not in hosts:
+            log.warning("Panel: origen rechazado (%s)", urlparse(origin).hostname)
+            raise HTTPException(403, "Origen no permitido. En el servidor: bash scripts/servidor.sh publicar")
 
 
 class LoginIn(BaseModel):

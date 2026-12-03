@@ -126,3 +126,14 @@ def test_old_sonnet_env_migrates_to_haiku(authed, monkeypatch):
         assert not models_cfg.migrate_old_defaults(db)  # solo una vez
     assert models_cfg.model_for("entry") == "claude-haiku-5-5"
     assert models_cfg.model_for("profile") == "claude-opus-5-5"
+
+
+def test_panel_login_through_tailscale_proxy(panel, monkeypatch):
+    """Tailscale reescribe Host: se acepta el nombre público de Horaculo en el puerto del panel."""
+    import app.config
+
+    monkeypatch.setattr(app.config.get_settings(), "allowed_origins", "https://horaculo.red-ejemplo.ts.net")
+    h = {"Host": "horaculo-app:8001", "Origin": "https://horaculo.red-ejemplo.ts.net:8741"}
+    assert panel.post("/api/entrar", json={"clave": PANEL_PW}, headers=h).status_code == 200
+    bad = {"Host": "horaculo-app:8001", "Origin": "https://otra.ts.net:8741"}
+    assert panel.post("/api/entrar", json={"clave": PANEL_PW}, headers=bad).status_code == 403

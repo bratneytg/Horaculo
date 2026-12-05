@@ -79,7 +79,7 @@ Horaculo tiene su **propio nodo de Tailscale** (un contenedor llamado `horaculo-
 dirección, `https://horaculo.<tu-red>.ts.net`, y Funnel en su propio puerto 443. Así:
 
 - No necesitas nada en el móvil ni en el PC: se abre desde cualquier navegador y desde la app Android.
-- **No toca el Tailscale del servidor**: EConsultor (443), su panel (8443) y BareGlass (10000) siguen
+- **No toca el Tailscale del servidor**: EConsultor (443), su panel (9443, solo privado) y BareGlass (10000) siguen
   igual, y comandos como `servidor.sh direccion` de EConsultor (que hace `tailscale serve reset`) no le afectan.
 - Horaculo vive en un origen distinto al de EConsultor, así que el navegador aísla sus cookies y sesiones.
 

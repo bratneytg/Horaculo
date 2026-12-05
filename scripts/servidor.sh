@@ -277,9 +277,10 @@ for hostport, web in (cfg.get("Web") or {}).items():
     aviso "El Tailscale del servidor tiene Horaculo en su puerto ${p}. Lo quito (Horaculo va a tener su propia dirección)."
     sudo tailscale funnel --https="$p" off >/dev/null 2>&1 || true
     sudo tailscale serve --https="$p" off >/dev/null 2>&1 || true
+    # El panel de EConsultor ya no vive en el 8443 (ahora va en el 9443, que Funnel no puede abrir a internet).
     if [ "$p" = 8443 ] && curl -fsS -m 5 http://127.0.0.1:8788/healthz >/dev/null 2>&1; then
-      sudo tailscale serve --bg --https=8443 http://127.0.0.1:8788 >/dev/null
-      ok "Panel de EConsultor restaurado en el 8443 (solo dentro de tu Tailscale, como estaba)."
+      sudo tailscale serve --bg --https=9443 http://127.0.0.1:8788 >/dev/null
+      ok "Panel de EConsultor en el 9443 (solo dentro de tu Tailscale)."
     fi
   done
 }

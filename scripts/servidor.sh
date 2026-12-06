@@ -3,7 +3,7 @@
 # Se ejecuta DENTRO del servidor, en la carpeta del proyecto:
 #
 #   bash scripts/servidor.sh publicar          Da a Horaculo su propia dirección HTTPS en internet (Tailscale Funnel)
-#   bash scripts/servidor.sh limpiar           Quita Horaculo de los puertos del Tailscale del servidor (8443…) y devuelve el panel de EConsultor
+#   bash scripts/servidor.sh limpiar           Quita Horaculo de los puertos del Tailscale del servidor (si quedó alguno)
 #   bash scripts/servidor.sh publico           Abre Horaculo a internet (tras publicar)
 #   bash scripts/servidor.sh privado           Lo deja solo para tus dispositivos con Tailscale
 #   bash scripts/servidor.sh direccion         Muestra la dirección de Horaculo
@@ -18,7 +18,7 @@
 #
 # Horaculo usa su PROPIO nodo de Tailscale (contenedor "horaculo-tailscale", nombre horaculo.<red>.ts.net)
 # con su propio puerto 443. No toca la configuración de Tailscale del servidor ni los puertos de Funnel
-# de EConsultor (443), su panel (8443) o BareGlass (10000).
+# de EConsultor (443), MiEmpresa (8443), su panel (8444) o BareGlass/ModaNet (10000).
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -255,8 +255,8 @@ actualizaciones() {
 }
 
 # ───────── dirección propia con Tailscale ─────────
-# Si en el Tailscale del SERVIDOR quedó algún puerto apuntando a Horaculo (p. ej. el 8443 que se usó al
-# principio, que es el del panel de EConsultor), lo quita y deja el panel como estaba.
+# Si en el Tailscale del SERVIDOR quedó algún puerto apuntando a Horaculo, lo quita. Solo toca los puertos
+# que apuntan a Horaculo: el 8443 ahora es de MiEmpresa y el panel de EConsultor vive en el 8444.
 limpiar_tailscale_servidor() {
   command -v tailscale >/dev/null || return 0
   local puertos
@@ -277,10 +277,6 @@ for hostport, web in (cfg.get("Web") or {}).items():
     aviso "El Tailscale del servidor tiene Horaculo en su puerto ${p}. Lo quito (Horaculo va a tener su propia dirección)."
     sudo tailscale funnel --https="$p" off >/dev/null 2>&1 || true
     sudo tailscale serve --https="$p" off >/dev/null 2>&1 || true
-    if [ "$p" = 8443 ] && curl -fsS -m 5 http://127.0.0.1:8788/healthz >/dev/null 2>&1; then
-      sudo tailscale serve --bg --https=8443 http://127.0.0.1:8788 >/dev/null
-      ok "Panel de EConsultor restaurado en el 8443 (solo dentro de tu Tailscale, como estaba)."
-    fi
   done
 }
 

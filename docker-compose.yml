@@ -56,7 +56,7 @@ services:
 
   # Nodo propio de Tailscale para Horaculo (perfil "tailscale", lo activa scripts/servidor.sh publicar).
   # Tiene su propio nombre (horaculo.<tu-red>.ts.net) y su propio puerto 443, así que no comparte
-  # ni toca los puertos de Funnel del servidor (443/8443/10000 de EConsultor, su panel y BareGlass).
+  # ni toca los puertos de Funnel del servidor (443 EConsultor, 8443 MiEmpresa, 8444 panel de EConsultor, 10000 BareGlass/ModaNet).
   tailscale:
     image: tailscale/tailscale:stable
     profiles: ["tailscale"]
